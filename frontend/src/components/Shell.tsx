@@ -1,8 +1,7 @@
 "use client";
 import clsx from "clsx";
 import {
-  Activity, Bot, Building2, Calculator, CalendarClock, FileText, Filter, Table2, History, Landmark, Merge, ClipboardList, ChevronsLeft, ChevronsRight, FileDown, Layers, LayoutDashboard, LineChart, Menu, Moon, PieChart, Scale, Sigma, Sun, Wallet, X,
-} from "lucide-react";
+  Activity, Bot, Building2, Calculator, CalendarClock, FileText, Filter, Table2, History, Landmark, Merge, ClipboardList, ChevronsLeft, ChevronsRight, FileDown, Layers, LayoutDashboard, LineChart, Menu, Moon, PieChart, Scale, Sigma, Sun, Wallet, X, Columns3 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
@@ -21,6 +20,7 @@ const NAV = [
   { href: "/research", label: "Company Research", icon: LineChart, group: "Equity Research" },
   { href: "/dcf", label: "DCF Valuation", icon: Calculator, group: "Equity Research" },
   { href: "/comps", label: "Comparables", icon: Scale, group: "Equity Research" },
+  { href: "/compare", label: "Company Comparison", icon: Columns3, group: "Equity Research" },
   { href: "/earnings", label: "Earnings Center", icon: CalendarClock, group: "Equity Research" },
   { href: "/thesis", label: "Thesis Builder", icon: FileText, group: "Equity Research" },
   { href: "/assistant", label: "AI Analyst", icon: Bot, group: "Equity Research" },

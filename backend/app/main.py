@@ -121,6 +121,15 @@ def company(ticker: str):
     return clean(r)
 
 
+@app.get("/api/compare")
+def compare_companies(tickers: str, period: str = "1Y"):
+    from . import comparison
+    try:
+        return clean(comparison.compare(tickers.split(","), period))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
 @app.get("/api/company/{ticker}/peers")
 def peers(ticker: str, peers: str | None = None):
     lst = [p for p in peers.split(",") if p] if peers is not None else None
