@@ -32,7 +32,7 @@ export function AlertBell() {
   const toggle = () => { setOpen((o) => !o); if (!open) setSeen(new Date().toISOString()); };
 
   return (
-    <div className="relative" ref={box}>
+    <div className="relative" ref={box} data-tour="alerts">
       <button onClick={toggle} aria-expanded={open} aria-label={count ? `Alerts, ${count} new` : "Alerts"} title="Alerts"
         className="relative grid h-8 w-8 place-items-center rounded-[5px] border border-line text-muted transition-colors hover:border-line-strong hover:bg-panel-2 hover:text-fg">
         <Bell size={15} />

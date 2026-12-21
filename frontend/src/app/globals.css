@@ -156,6 +156,9 @@ body {
 
 /* Thin scrollbars that recede into the surface. */
 * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+/* The sidebar scrolls without a visible bar, so its labels keep their full width. */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 
 @layer components {
 /* Data tables */

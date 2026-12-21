@@ -1,15 +1,18 @@
 "use client";
 import clsx from "clsx";
 import {
-  Activity, Bot, Building2, Calculator, CalendarClock, FileText, Filter, Table2, History, Landmark, Merge, ClipboardList, ChevronsLeft, ChevronsRight, FileDown, Layers, LayoutDashboard, LineChart, Menu, Moon, PieChart, Scale, Sigma, Sun, Wallet, X, Columns3, Bell } from "lucide-react";
+  Activity, Bot, Building2, Calculator, CalendarClock, FileText, Filter, Table2, History, Landmark, Merge, ClipboardList, ChevronsLeft, ChevronsRight, FileDown, Layers, LayoutDashboard, LineChart, Menu, Moon, PieChart, Scale, Sigma, Sun, Wallet, X, Columns3, Bell, BookOpen, Keyboard } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import type { Quote, Snapshot } from "@/lib/api";
 import { num, usd } from "@/lib/format";
 import { useLocalStorage } from "@/lib/hooks";
 import { CompanyLogo } from "./CompanyLogo";
 import { AlertBell } from "@/components/AlertBell";
+import { Shortcuts } from "@/components/Shortcuts";
+import { Tour } from "@/components/Tour";
+import { keyFor } from "@/lib/shortcuts";
 import { TickerPicker } from "./TickerPicker";
 import { Delta } from "./ui";
 import { useLiveApi, useWorkspace } from "./Workspace";
@@ -37,6 +40,7 @@ const NAV = [
   { href: "/optimizer", label: "Optimizer", icon: PieChart, group: "Portfolio Management" },
   { href: "/alerts", label: "Alerts", icon: Bell, group: "Portfolio Management" },
   { href: "/reports", label: "Reports", icon: FileDown, group: "Reports" },
+  { href: "/glossary", label: "Glossary", icon: BookOpen, group: "Reports" },
 ];
 /** Pages that work on the active company; elsewhere, picking a company opens its research page. */
 const COMPANY_PAGES = ["/research", "/dcf", "/comps", "/earnings", "/thesis", "/assistant", "/options", "/model", "/lbo", "/merger", "/reports"];
@@ -161,6 +165,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const { ticker, setTicker, meta, metaError } = useWorkspace();
   const [collapsed, setCollapsed] = useLocalStorage("cl.sidebar", false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [tourDone, setTourDone] = useLocalStorage("cl.tour.done", false);
+  const [tourOpen, setTourOpen] = useState(false);
+  // First visit: start the tour on the dashboard once the app has loaded (meta is client-only, so no SSR mismatch).
+  const showTour = tourOpen || (!tourDone && !!meta && path === "/");
+  const closeTour = useCallback(() => { setTourOpen(false); setTourDone(true); }, [setTourDone]);
+  const toggleSidebar = useCallback(() => setCollapsed((c) => !c), [setCollapsed]);
   // Close the mobile drawer on navigation (state adjusted during render, not in an effect).
   const [lastPath, setLastPath] = useState(path);
   if (path !== lastPath) { setLastPath(path); setMobileOpen(false); }
@@ -175,7 +186,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <LogoMark size={mini ? 26 : 28} />
           {!mini && <Wordmark />}
         </Link>
-        <div className="flex-1 space-y-4 overflow-y-auto px-2.5 py-4 [scrollbar-width:none]">
+        <div data-tour={mobile ? undefined : "nav"} className="flex-1 space-y-4 no-scrollbar overflow-y-auto px-2.5 py-4">
           {groups.map((g, gi) => (
             <div key={g} className="space-y-0.5">
               {mini ? (gi > 0 && <div className="mx-2 mb-2 border-t border-nav-border" />) :
@@ -183,7 +194,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               {NAV.filter((n) => n.group === g).map(({ href, label, icon: Icon }) => {
                 const active = href === "/" ? path === "/" : path.startsWith(href);
                 return (
-                  <Link key={href} href={href} title={mini ? label : undefined} aria-label={mini ? label : undefined} aria-current={active ? "page" : undefined}
+                  <Link key={href} href={href} title={keyFor(href) ? `${label} · press g then ${keyFor(href)}` : label} aria-label={mini ? label : undefined} aria-current={active ? "page" : undefined}
                     className={clsx("group relative flex h-9 items-center gap-3 rounded-md px-2.5 text-[13px] duration-150",
                       active ? "bg-white/[0.07] font-medium text-white" : "hover:bg-white/[0.04] hover:text-white", mini && "justify-center px-0")}>
                     <span className={clsx("absolute inset-y-2 -left-2.5 w-[3px] rounded-r-full bg-[#34d399] transition-opacity duration-150", active ? "opacity-100" : "opacity-0")} />
@@ -201,6 +212,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <span className={meta.live_data_enabled ? "text-accent-2" : "text-[#e3b25c]"}>{meta.live_prices_available ? "Live · EDGAR, Tiingo" : meta.live_data_enabled ? "Live · EDGAR" : `Demo · ${meta.demo_as_of}`}</span></div>
             <div className="flex items-center justify-between gap-2"><span>AI analyst</span>
               <span className="text-white/80">{meta.llm_configured ? "LLM" : "Rule-based"}</span></div>
+            <div className="flex items-center justify-between gap-2"><span>Help</span>
+              <span className="flex gap-2">
+                <button onClick={() => setHelp(true)} className="inline-flex items-center gap-1 text-white/80 hover:text-white" title="Keyboard shortcuts (?)"><Keyboard size={12} /> Keys</button>
+                <button onClick={() => setTourOpen(true)} className="text-white/80 hover:text-white">Tour</button>
+              </span></div>
           </div>
         )}
         {!mobile && (
@@ -227,14 +243,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className="sticky top-0 z-30">
           <header className="relative z-[1] flex h-14 items-center gap-2.5 border-b border-line bg-panel/95 px-3 backdrop-blur md:px-4">
             <button className="grid h-8 w-8 shrink-0 place-items-center rounded-[5px] text-fg-2 hover:bg-panel-2 md:hidden" onClick={() => setMobileOpen(true)} aria-label="Open menu"><Menu size={17} /></button>
-            <TickerPicker value={ticker} onSelect={openCompany} shortcut className="min-w-0 flex-1 md:max-w-md" placeholder="Search companies, tickers" />
+            <div data-tour="search" className="min-w-0 flex-1 md:max-w-md"><TickerPicker value={ticker} onSelect={openCompany} shortcut className="w-full" placeholder="Search companies, tickers" /></div>
             <ActiveCompany />
             <div className="ml-auto flex shrink-0 items-center gap-2">
+              <span data-tour="data-status" className="flex items-center">
               {metaError ? <span className="flex items-center gap-1.5 text-[12px] text-neg" title={metaError}><span className="h-1.5 w-1.5 rounded-full bg-neg" />API offline</span> : meta?.live_prices_available ? <LiveStatus /> : meta && !meta.live_data_enabled && (
                 <span className="flex items-center gap-1.5 text-[12px] text-warn-fg" title={`Fictional demonstration universe. Prices and filings are simulated, as of ${meta.demo_as_of}.`}>
                   <span className="h-1.5 w-1.5 rounded-full bg-warn" />Demo<span className="hidden sm:inline"> data</span><span className="hidden text-muted lg:inline">· as of {meta.demo_as_of}</span>
                 </span>
               )}
+              </span>
               <AlertBell />
               <ThemeToggle />
             </div>
@@ -247,6 +265,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <span>Demo-universe companies are fictional · live mode: SEC EDGAR fundamentals, Tiingo prices</span>
         </footer>
       </div>
+      <Shortcuts help={help} setHelp={setHelp} onToggleSidebar={toggleSidebar} onStartTour={() => setTourOpen(true)} />
+      {showTour && <Tour onClose={closeTour} />}
     </div>
   );
 }

@@ -391,7 +391,7 @@ export default function Dashboard() {
     <div className="space-y-3">
       <PageHeader title="Market Overview"
         meta={bm ? <span className="text-[12px] text-muted">{bm.is_demo ? "Demonstration market" : "US equities"} · prices as of <span className="num text-fg-2">{bm.as_of}</span></span> : null}>
-        {!editing && <Button variant="outline" size="sm" onClick={() => setEditing(true)} aria-label="Customize dashboard"><SlidersHorizontal size={13} /> Customize</Button>}
+        {!editing && <span data-tour="customize"><Button variant="outline" size="sm" onClick={() => setEditing(true)} aria-label="Customize dashboard"><SlidersHorizontal size={13} /> Customize</Button></span>}
       </PageHeader>
       {idx.error && <ErrorState message={idx.error} onRetry={idx.reload} />}
       {editing && <CustomizePanel layout={layout} setLayout={setSaved} onDone={() => setEditing(false)} />}
