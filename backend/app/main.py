@@ -674,3 +674,23 @@ def lbo_run(body: LBOBody):
         return clean(lbo_model.run(body.ticker, body.assumptions, body.target_irr))
     except (ValueError, TypeError) as e:
         raise HTTPException(422, str(e)) from e
+
+
+# ------------------------------------------------------------------ M&A
+class MergerBody(BaseModel):
+    assumptions: dict
+
+
+@app.get("/api/merger/defaults")
+def merger_defaults(acquirer: str, target: str | None = None):
+    from . import merger_model
+    return clean(merger_model.defaults(acquirer, target))
+
+
+@app.post("/api/merger")
+def merger_run(body: MergerBody):
+    from . import merger_model
+    try:
+        return clean(merger_model.run(body.assumptions))
+    except (ValueError, TypeError) as e:
+        raise HTTPException(422, str(e)) from e
