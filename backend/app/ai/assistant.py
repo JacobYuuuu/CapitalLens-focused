@@ -362,7 +362,7 @@ def run(task: str, tickers: list[str], question: str | None = None, use_llm: boo
         ctxs += [company_context(ctx, t, with_valuation=False) for t in peers]
 
     settings = get_settings()
-    llm_available = bool(settings.anthropic_api_key)
+    llm_available = bool(settings.anthropic_api_key) and not settings.public_demo  # a public demo never spends the owner's LLM credit
     want_llm = llm_available if use_llm is None else (use_llm and llm_available)
     mode, model, notice = "rule_based", None, None
     if task == "question" and not want_llm:

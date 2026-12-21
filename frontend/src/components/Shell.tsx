@@ -9,6 +9,7 @@ import type { Quote, Snapshot } from "@/lib/api";
 import { num, usd } from "@/lib/format";
 import { useLocalStorage } from "@/lib/hooks";
 import { CompanyLogo } from "./CompanyLogo";
+import { AccountButton, PublicDemoNotice } from "@/components/AccountButton";
 import { AlertBell } from "@/components/AlertBell";
 import { Shortcuts } from "@/components/Shortcuts";
 import { Tour } from "@/components/Tour";
@@ -254,9 +255,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
               )}
               </span>
               <AlertBell />
+              <AccountButton />
               <ThemeToggle />
             </div>
           </header>
+          <PublicDemoNotice />
           <IndexTape />
         </div>
         <main key={path} className="fade-in mx-auto w-full max-w-[1680px] flex-1 px-3 py-3 md:px-4 md:py-4">{children}</main>

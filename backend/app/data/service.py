@@ -28,12 +28,13 @@ LIVE_SECTOR_ETFS = {
 
 
 def live_enabled() -> bool:
-    return get_settings().live_data_enabled
+    s = get_settings()
+    return s.live_data_enabled and not s.public_demo  # a public demo never spends the owner's API quota
 
 
 def live_prices() -> bool:
     s = get_settings()
-    return bool(s.live_data_enabled and s.tiingo_api_key)
+    return bool(live_enabled() and s.tiingo_api_key)
 
 
 def live_universe_tickers() -> list[str]:

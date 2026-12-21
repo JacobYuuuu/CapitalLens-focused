@@ -10,7 +10,7 @@ import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .db import FpaDataset
+from .db import FpaDataset, owned
 from .finance import fpa
 
 DEMO_ID = "demo"
@@ -102,41 +102,43 @@ def _meta(r: FpaDataset) -> dict:
             "filename": r.filename, "rows": r.row_count, "created_at": r.created_at.isoformat()}
 
 
-def list_datasets(s: Session) -> list[dict]:
-    return [_meta_demo()] + [_meta(r) for r in s.scalars(select(FpaDataset).order_by(FpaDataset.id))]
+def list_datasets(s: Session, owner: int | None = None) -> list[dict]:
+    return [_meta_demo()] + [_meta(r) for r in s.scalars(select(FpaDataset).where(owned(FpaDataset, owner)).order_by(FpaDataset.id))]
 
 
-def load(s: Session, dataset_id: str) -> tuple[fpa.Book, dict]:
-    if dataset_id == DEMO_ID:
-        return fpa.Book(demo_rows()), _meta_demo()
+def _get(s: Session, dataset_id: str, owner: int | None) -> FpaDataset:
     try:
         r = s.get(FpaDataset, int(dataset_id))
     except ValueError:
         r = None
-    if r is None:
+    if r is None or r.owner_id != owner:
         raise LookupError(f"No dataset {dataset_id}.")
+    return r
+
+
+def load(s: Session, dataset_id: str, owner: int | None = None) -> tuple[fpa.Book, dict]:
+    if dataset_id == DEMO_ID:
+        return fpa.Book(demo_rows()), _meta_demo()
+    r = _get(s, dataset_id, owner)
     return fpa.Book(pd.DataFrame(r.rows)), _meta(r)
 
 
-def create(s: Session, name: str, units: str, filename: str, content: bytes) -> dict:
+def create(s: Session, name: str, units: str, filename: str, content: bytes, owner: int | None = None) -> dict:
     if len(content) > MAX_BYTES:
         raise ValueError("The file is larger than 5 MB.")
     rows, warnings = fpa.parse_table(fpa.read_upload(filename, content))
     fpa.Book(rows)   # fail now, not on first view, if the structure is unusable
-    rec = FpaDataset(name=(name.strip() or filename)[:120], units=(units.strip() or "$")[:12], filename=filename[:200],
+    rec = FpaDataset(owner_id=owner, name=(name.strip() or filename)[:120], units=(units.strip() or "$")[:12], filename=filename[:200],
                      rows=rows.to_dict(orient="records"), row_count=len(rows))
     s.add(rec)
     s.commit()
     return {**_meta(rec), "warnings": warnings}
 
 
-def delete(s: Session, dataset_id: str) -> None:
+def delete(s: Session, dataset_id: str, owner: int | None = None) -> None:
     if dataset_id == DEMO_ID:
         raise ValueError("The demo dataset cannot be deleted.")
-    r = s.get(FpaDataset, int(dataset_id))
-    if r is None:
-        raise LookupError(f"No dataset {dataset_id}.")
-    s.delete(r)
+    s.delete(_get(s, dataset_id, owner))
     s.commit()
 
 

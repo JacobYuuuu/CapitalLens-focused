@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from . import analysis
+from . import auth
 from .auth import current_owner
 from .ai import assistant
 from .config import get_settings
@@ -32,21 +33,19 @@ async def lifespan(_: FastAPI):
     init_db()
     from .db import SessionLocal
     with SessionLocal() as s:
-        if not list_portfolios(s):
-            s.add(PortfolioRecord(name="Example Growth & Income (demo)", benchmark=demo.DEMO_BENCHMARK,
-                                  holdings=analysis.example_holdings()))
-            s.commit()
-        from . import theses
-        try:
-            theses.seed_example(s)
-        except Exception:  # the example is a convenience; never block startup on it
-            logging.getLogger("capitallens").exception("Could not create the example thesis")
+        if auth.sessions_enabled():
+            auth.purge_guests(s)   # each guest gets its own examples when its workspace is created
+        else:
+            auth.seed_owner(s, None)
     yield
 
 
 app = FastAPI(title="CapitalLens API", version="1.0.0", lifespan=lifespan,
               description="Financial analytics: research, DCF, comps, portfolio risk, Monte Carlo, AI research, reports.")
-app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origins.split(","), allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origins.split(","), allow_methods=["*"], allow_headers=["*"],
+                   allow_credentials=True)
+app.middleware("http")(auth.session_middleware)
+app.include_router(auth.router)
 
 
 @app.exception_handler(DataUnavailable)
@@ -70,15 +69,18 @@ def meta():
     s = get_settings()
     return {
         "demo_as_of": demo.DEMO_AS_OF.date().isoformat(),
-        "live_data_enabled": s.live_data_enabled,
+        "live_data_enabled": service.live_enabled(),
         "live_prices_available": service.live_prices(),
         "sec_user_agent_set": "@" in s.sec_user_agent,
         "quote_refresh_seconds": s.live_quote_ttl_seconds,
         "market": live_market_session(),
         "example_live_ticker": service.live_universe_tickers()[0] if service.live_prices() else None,
-        "llm_configured": bool(s.anthropic_api_key), "llm_model": s.llm_model if s.anthropic_api_key else None,
+        "llm_configured": bool(s.anthropic_api_key and not s.public_demo),
+        "llm_model": s.llm_model if s.anthropic_api_key and not s.public_demo else None,
         "risk_free_rate": s.risk_free_rate, "equity_risk_premium": s.equity_risk_premium,
         "universe": service.universe(), "example_ticker": "NVTK",
+        "sessions_enabled": auth.sessions_enabled(), "accounts_enabled": auth.accounts_enabled(),
+        "public_demo": bool(s.public_demo),
     }
 
 
@@ -219,24 +221,29 @@ def _record_out(r: PortfolioRecord) -> dict:
 
 
 @app.get("/api/portfolios")
-def portfolios(s: Session = Depends(get_session)):
-    return [_record_out(r) for r in list_portfolios(s)]
+def portfolios(s: Session = Depends(get_session), owner=Depends(current_owner)):
+    return [_record_out(r) for r in list_portfolios(s, owner)]
+
+
+def _portfolio(s: Session, pid: int, owner: int | None) -> PortfolioRecord:
+    r = s.get(PortfolioRecord, pid)
+    if r is None or r.owner_id != owner:
+        raise HTTPException(404, "Portfolio not found")
+    return r
 
 
 @app.post("/api/portfolios", status_code=201)
-def create_portfolio(body: PortfolioBody, s: Session = Depends(get_session)):
+def create_portfolio(body: PortfolioBody, s: Session = Depends(get_session), owner=Depends(current_owner)):
     hs = _holdings(body.holdings)
     analysis.analyze_portfolio(hs)  # validate before saving
-    r = PortfolioRecord(name=body.name, benchmark=service.benchmark_for([h["ticker"] for h in hs]), holdings=hs)
+    r = PortfolioRecord(owner_id=owner, name=body.name, benchmark=service.benchmark_for([h["ticker"] for h in hs]), holdings=hs)
     s.add(r); s.commit()
     return _record_out(r)
 
 
 @app.put("/api/portfolios/{pid}")
-def update_portfolio(pid: int, body: PortfolioBody, s: Session = Depends(get_session)):
-    r = s.get(PortfolioRecord, pid)
-    if not r:
-        raise HTTPException(404, "Portfolio not found")
+def update_portfolio(pid: int, body: PortfolioBody, s: Session = Depends(get_session), owner=Depends(current_owner)):
+    r = _portfolio(s, pid, owner)
     hs = _holdings(body.holdings)
     analysis.analyze_portfolio(hs)
     r.name, r.holdings = body.name, hs
@@ -247,10 +254,8 @@ def update_portfolio(pid: int, body: PortfolioBody, s: Session = Depends(get_ses
 
 
 @app.delete("/api/portfolios/{pid}", status_code=204)
-def delete_portfolio(pid: int, s: Session = Depends(get_session)):
-    r = s.get(PortfolioRecord, pid)
-    if not r:
-        raise HTTPException(404, "Portfolio not found")
+def delete_portfolio(pid: int, s: Session = Depends(get_session), owner=Depends(current_owner)):
+    r = _portfolio(s, pid, owner)
     s.delete(r); s.commit()
     return Response(status_code=204)
 
@@ -303,16 +308,13 @@ class ReportBody(BaseModel):
 
 
 @app.post("/api/reports")
-def report(body: ReportBody, s: Session = Depends(get_session)):
+def report(body: ReportBody, s: Session = Depends(get_session), owner=Depends(current_owner)):
     from .reports.builder import build_report_data
     from .reports.excel import render_excel
     from .reports.pdf import render_pdf
     holdings = None
     if body.portfolio_id is not None:
-        r = s.get(PortfolioRecord, body.portfolio_id)
-        if not r:
-            raise HTTPException(404, "Portfolio not found")
-        holdings = r.holdings
+        holdings = _portfolio(s, body.portfolio_id, owner).holdings
     a = None
     if body.dcf:
         d = body.dcf.model_dump(); d.pop("scenarios", None)
@@ -558,57 +560,57 @@ class ThesisImport(BaseModel):
     peers: list[str] | None = Field(default=None, max_length=12)
 
 
-def _thesis(s: Session, tid: int):
+def _thesis(s: Session, tid: int, owner: int | None):
     from .db import ThesisRecord
     rec = s.get(ThesisRecord, tid)
-    if rec is None:
+    if rec is None or rec.owner_id != owner:
         raise HTTPException(404, "Thesis not found")
     return rec
 
 
 @app.get("/api/theses")
-def list_theses(ticker: str | None = None, s: Session = Depends(get_session)):
+def list_theses(ticker: str | None = None, s: Session = Depends(get_session), owner=Depends(current_owner)):
     from . import theses
-    return theses.list_all(s, ticker)
+    return theses.list_all(s, ticker, owner)
 
 
 @app.post("/api/theses", status_code=201)
-def create_thesis(body: ThesisCreate, s: Session = Depends(get_session)):
+def create_thesis(body: ThesisCreate, s: Session = Depends(get_session), owner=Depends(current_owner)):
     from . import theses
     try:
-        rec = theses.create(s, body.ticker, body.title, body.content)
+        rec = theses.create(s, body.ticker, body.title, body.content, owner=owner)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     return clean(theses.detail(s, rec))
 
 
 @app.get("/api/theses/{tid}")
-def get_thesis(tid: int, s: Session = Depends(get_session)):
+def get_thesis(tid: int, s: Session = Depends(get_session), owner=Depends(current_owner)):
     from . import theses
-    return clean(theses.detail(s, _thesis(s, tid)))
+    return clean(theses.detail(s, _thesis(s, tid, owner)))
 
 
 @app.put("/api/theses/{tid}")
-def save_thesis(tid: int, body: ThesisSave, s: Session = Depends(get_session)):
+def save_thesis(tid: int, body: ThesisSave, s: Session = Depends(get_session), owner=Depends(current_owner)):
     from . import theses
     try:
-        rec, changed = theses.save(s, _thesis(s, tid), body.title, body.content, body.note)
+        rec, changed = theses.save(s, _thesis(s, tid, owner), body.title, body.content, body.note)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     return clean({**theses.detail(s, rec), "changed": changed})
 
 
 @app.delete("/api/theses/{tid}", status_code=204)
-def delete_thesis(tid: int, s: Session = Depends(get_session)):
+def delete_thesis(tid: int, s: Session = Depends(get_session), owner=Depends(current_owner)):
     from . import theses
-    theses.delete(s, _thesis(s, tid))
+    theses.delete(s, _thesis(s, tid, owner))
     return Response(status_code=204)
 
 
 @app.get("/api/theses/{tid}/revisions/{version}")
-def thesis_revision(tid: int, version: int, s: Session = Depends(get_session)):
+def thesis_revision(tid: int, version: int, s: Session = Depends(get_session), owner=Depends(current_owner)):
     from . import theses
-    _thesis(s, tid)
+    _thesis(s, tid, owner)
     r = theses.revision(s, tid, version)
     if r is None:
         raise HTTPException(404, "Revision not found")
@@ -617,9 +619,9 @@ def thesis_revision(tid: int, version: int, s: Session = Depends(get_session)):
 
 
 @app.get("/api/theses/{tid}/export.md")
-def export_thesis(tid: int, s: Session = Depends(get_session)):
+def export_thesis(tid: int, s: Session = Depends(get_session), owner=Depends(current_owner)):
     from . import theses
-    rec = _thesis(s, tid)
+    rec = _thesis(s, tid, owner)
     md = theses.to_markdown(theses.detail(s, rec))
     name = f"{rec.ticker}-thesis-v{rec.version}.md"
     return Response(md, media_type="text/markdown; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{name}"'})
@@ -725,22 +727,22 @@ class FpaDriversBody(BaseModel):
     scenarios: dict | None = None
 
 
-def _fpa_book(s: Session, ds: str):
+def _fpa_book(s: Session, ds: str, owner: int | None):
     from . import fpa_workspace
     try:
-        return fpa_workspace.load(s, ds)
+        return fpa_workspace.load(s, ds, owner)
     except LookupError as e:
         raise HTTPException(404, str(e)) from e
 
 
 @app.get("/api/fpa/datasets")
-def fpa_datasets(s: Session = Depends(get_session)):
+def fpa_datasets(s: Session = Depends(get_session), owner=Depends(current_owner)):
     from . import fpa_workspace
-    return fpa_workspace.list_datasets(s)
+    return fpa_workspace.list_datasets(s, owner)
 
 
 @app.post("/api/fpa/datasets", status_code=201)
-def fpa_upload(body: FpaUpload, s: Session = Depends(get_session)):
+def fpa_upload(body: FpaUpload, s: Session = Depends(get_session), owner=Depends(current_owner)):
     import base64
     import binascii
 
@@ -750,16 +752,16 @@ def fpa_upload(body: FpaUpload, s: Session = Depends(get_session)):
     except (binascii.Error, ValueError) as e:
         raise HTTPException(422, "The file could not be decoded.") from e
     try:
-        return clean(fpa_workspace.create(s, body.name, body.units, body.filename, content))
+        return clean(fpa_workspace.create(s, body.name, body.units, body.filename, content, owner))
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
 
 
 @app.delete("/api/fpa/datasets/{ds}", status_code=204)
-def fpa_delete(ds: str, s: Session = Depends(get_session)):
+def fpa_delete(ds: str, s: Session = Depends(get_session), owner=Depends(current_owner)):
     from . import fpa_workspace
     try:
-        fpa_workspace.delete(s, ds)
+        fpa_workspace.delete(s, ds, owner)
     except LookupError as e:
         raise HTTPException(404, str(e)) from e
     except ValueError as e:
@@ -775,9 +777,9 @@ def fpa_template():
 
 
 @app.get("/api/fpa/{ds}/overview")
-def fpa_overview(ds: str, month: str | None = None, period: Literal["month", "quarter", "ytd"] = "month", s: Session = Depends(get_session)):
+def fpa_overview(ds: str, month: str | None = None, period: Literal["month", "quarter", "ytd"] = "month", s: Session = Depends(get_session), owner=Depends(current_owner)):
     from . import fpa_workspace
-    b, meta = _fpa_book(s, ds)
+    b, meta = _fpa_book(s, ds, owner)
     try:
         return clean(fpa_workspace.overview(b, meta, month, period))
     except ValueError as e:
@@ -785,9 +787,9 @@ def fpa_overview(ds: str, month: str | None = None, period: Literal["month", "qu
 
 
 @app.post("/api/fpa/{ds}/forecast")
-def fpa_forecast(ds: str, body: FpaForecastBody, s: Session = Depends(get_session)):
+def fpa_forecast(ds: str, body: FpaForecastBody, s: Session = Depends(get_session), owner=Depends(current_owner)):
     from .finance import fpa
-    b, _ = _fpa_book(s, ds)
+    b, _ = _fpa_book(s, ds, owner)
     try:
         return clean(fpa.rolling_forecast(b, body.method, body.horizon, body.lookback))
     except ValueError as e:
@@ -795,9 +797,9 @@ def fpa_forecast(ds: str, body: FpaForecastBody, s: Session = Depends(get_sessio
 
 
 @app.get("/api/fpa/{ds}/drivers")
-def fpa_driver_defaults(ds: str, s: Session = Depends(get_session)):
+def fpa_driver_defaults(ds: str, s: Session = Depends(get_session), owner=Depends(current_owner)):
     from . import fpa_workspace
-    b, meta = _fpa_book(s, ds)
+    b, meta = _fpa_book(s, ds, owner)
     return clean(fpa_workspace.driver_defaults(b, meta))
 
 
@@ -812,9 +814,9 @@ def fpa_drivers(body: FpaDriversBody):
 
 
 @app.get("/api/fpa/{ds}/report.{fmt}")
-def fpa_report(ds: str, fmt: Literal["xlsx", "pdf"], month: str | None = None, s: Session = Depends(get_session)):
+def fpa_report(ds: str, fmt: Literal["xlsx", "pdf"], month: str | None = None, s: Session = Depends(get_session), owner=Depends(current_owner)):
     from . import fpa_workspace
-    b, meta = _fpa_book(s, ds)
+    b, meta = _fpa_book(s, ds, owner)
     m = month or b.last_actual
     try:
         if fmt == "xlsx":

@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from . import analysis
 from .data import service
 from .data.live import DataUnavailable
-from .db import ThesisRecord, ThesisRevision
+from .db import ThesisRecord, ThesisRevision, owned
 from .finance import dcf
 from .finance.ratios import compute_ratios
 
@@ -134,19 +134,19 @@ def detail(s: Session, rec: ThesisRecord) -> dict:
             "history": history, "sections_meta": [{"key": k, "label": l, "prompt": p} for k, l, p in SECTIONS]}
 
 
-def list_all(s: Session, ticker: str | None = None) -> list[dict]:
-    q = select(ThesisRecord).order_by(ThesisRecord.updated_at.desc())
+def list_all(s: Session, ticker: str | None = None, owner: int | None = None) -> list[dict]:
+    q = select(ThesisRecord).where(owned(ThesisRecord, owner)).order_by(ThesisRecord.updated_at.desc())
     if ticker:
         q = q.where(ThesisRecord.ticker == ticker.upper())
     return [_summary(r) for r in s.scalars(q)]
 
 
-def create(s: Session, ticker: str, title: str, content: dict | None = None, note: str = "Created") -> ThesisRecord:
+def create(s: Session, ticker: str, title: str, content: dict | None = None, note: str = "Created", owner: int | None = None) -> ThesisRecord:
     t = ticker.upper()
     service.profile(t)                       # validates the ticker (raises DataUnavailable)
     c = normalize(content or blank_content())
     now = dt.datetime.now(dt.UTC)
-    rec = ThesisRecord(ticker=t, title=title.strip() or f"{t} thesis", content=c, version=1, created_at=now, updated_at=now)
+    rec = ThesisRecord(owner_id=owner, ticker=t, title=title.strip() or f"{t} thesis", content=c, version=1, created_at=now, updated_at=now)
     s.add(rec)
     s.flush()
     s.add(ThesisRevision(thesis_id=rec.id, version=1, content=c, note=note[:300], price_at_save=_price(t), created_at=now))
@@ -312,10 +312,10 @@ def to_markdown(d: dict) -> str:
     return "\n".join(out)
 
 
-def seed_example(s: Session) -> None:
+def seed_example(s: Session, owner: int | None = None) -> None:
     """One example thesis on the demo company NVTK so the module is not empty on first run. Its
     narrative is illustrative; every figure in it comes from the demo data and model imports."""
-    if s.scalars(select(ThesisRecord)).first() is not None:
+    if s.scalars(select(ThesisRecord).where(owned(ThesisRecord, owner))).first() is not None:
         return
     t = "NVTK"
     content: dict[str, Any] = blank_content()
@@ -358,4 +358,4 @@ def seed_example(s: Session) -> None:
         v = scen.get(sc["name"].lower(), {}).get("value_per_share")
         sc["target"] = None if v is None else round(v, 2)
         sc["narrative"] = "From the DCF page's " + sc["name"].lower() + " case."
-    create(s, t, "NVTK: growth priced in (example)", content, note="Example thesis created on first run")
+    create(s, t, "NVTK: growth priced in (example)", content, note="Example thesis created on first run", owner=owner)

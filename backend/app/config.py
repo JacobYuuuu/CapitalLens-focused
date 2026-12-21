@@ -45,6 +45,17 @@ class Settings(BaseSettings):
     risk_free_rate: float = 0.042
     equity_risk_premium: float = 0.055
 
+    # Accounts and public demo (both off by default: a single-user local app with no sign-in).
+    # AUTH_ENABLED: every browser gets a private guest workspace and can create an account to keep it.
+    # PUBLIC_DEMO: for a public deployment - guest workspaces only, demonstration data forced (protects
+    # API quotas), a reset button, and guest data deleted after GUEST_TTL_DAYS without a visit.
+    auth_enabled: bool = False
+    public_demo: bool = False
+    guest_ttl_days: int = 7
+    session_days: int = 30
+    # Set true when served over HTTPS so the session cookie is only ever sent encrypted.
+    session_cookie_secure: bool = False
+
     cache_ttl_seconds: int = 6 * 3600
     cors_origins: str = "http://localhost:3000"
 

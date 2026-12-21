@@ -18,6 +18,7 @@ class Base(DeclarativeBase):
 class PortfolioRecord(Base):
     __tablename__ = "portfolios"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(120))
     benchmark: Mapped[str] = mapped_column(String(20))
     holdings: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
@@ -29,6 +30,7 @@ class ThesisRecord(Base):
     """An investment thesis; ``content`` holds the current version (see app/theses.py for its shape)."""
     __tablename__ = "theses"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     ticker: Mapped[str] = mapped_column(String(12), index=True)
     title: Mapped[str] = mapped_column(String(200))
     content: Mapped[dict[str, Any]] = mapped_column(JSON)
@@ -53,6 +55,7 @@ class FpaDataset(Base):
     """An uploaded FP&A dataset: normalized long-format rows (see app/finance/fpa.py)."""
     __tablename__ = "fpa_datasets"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(120))
     units: Mapped[str] = mapped_column(String(12), default="$")
     filename: Mapped[str] = mapped_column(String(200))
@@ -107,6 +110,26 @@ class WatchlistRecord(Base):
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime, default=lambda: dt.datetime.now(dt.UTC))
 
 
+class UserRecord(Base):
+    """A user: a guest (no email or password) or a registered account. Passwords are stored only as scrypt hashes."""
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[str | None] = mapped_column(String(254), nullable=True, unique=True)
+    password_hash: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    is_guest: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=lambda: dt.datetime.now(dt.UTC))
+    last_seen_at: Mapped[dt.datetime] = mapped_column(DateTime, default=lambda: dt.datetime.now(dt.UTC))
+
+
+class SessionRecord(Base):
+    """A sign-in session. Only the SHA-256 hash of the cookie token is stored, so a database leak reveals no sessions."""
+    __tablename__ = "sessions"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, index=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=lambda: dt.datetime.now(dt.UTC))
+    expires_at: Mapped[dt.datetime] = mapped_column(DateTime)
+
+
 class AlertRecord(Base):
     """A price or valuation alert. ``armed`` makes it edge-triggered: it fires when its condition becomes true and
     re-arms once the condition is false again, so a price sitting above a threshold does not fire on every check."""
@@ -145,8 +168,24 @@ engine = create_engine(_settings.database_url, connect_args=_connect_args, pool_
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
+# Tables created before accounts existed get an owner column (create_all never alters existing tables).
+_OWNER_COLUMNS = ["portfolios", "theses", "fpa_datasets"]
+
+
 def init_db() -> None:
     Base.metadata.create_all(engine)
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in _OWNER_COLUMNS:
+            if table in insp.get_table_names() and "owner_id" not in {c["name"] for c in insp.get_columns(table)}:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN owner_id INTEGER"))
+                conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_owner_id ON {table} (owner_id)"))
+
+
+def owned(model, owner: int | None):
+    """WHERE clause selecting rows that belong to ``owner`` (None = the single-user workspace)."""
+    return model.owner_id == owner if owner is not None else model.owner_id.is_(None)
 
 
 def get_session():
@@ -177,5 +216,5 @@ def cache_put(key: str, data: Any) -> str:
     return now.isoformat()
 
 
-def list_portfolios(s: Session) -> list[PortfolioRecord]:
-    return list(s.scalars(select(PortfolioRecord).order_by(PortfolioRecord.id)))
+def list_portfolios(s: Session, owner: int | None = None) -> list[PortfolioRecord]:
+    return list(s.scalars(select(PortfolioRecord).where(owned(PortfolioRecord, owner)).order_by(PortfolioRecord.id)))
