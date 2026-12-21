@@ -115,7 +115,7 @@ export function PriceChart({ rows, ticker, height = 320 }: { rows: PriceBar[]; t
               )} />
             </ComposedChart>
           </ResponsiveContainer>
-          <div className="text-[10.5px] text-faint">Volume · prices split-adjusted</div>
+          <div className="text-[11px] text-faint">Volume · prices split-adjusted</div>
         </>
       )}
     </div>

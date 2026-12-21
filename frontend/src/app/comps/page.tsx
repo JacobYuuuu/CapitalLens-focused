@@ -3,6 +3,7 @@ import clsx from "clsx";
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { axisProps, gridProps, LegendDot, textTick, TipCard, tooltipStyle, useMounted } from "@/components/charts/common";
+import { CompanyLogo } from "@/components/CompanyLogo";
 import { Badge, Card, DataTable, Delta, ErrorState, Formula, Loading, Notice, PageHeader, Segmented, Stat, StatGrid, Table, type Column } from "@/components/ui";
 import { TickerPicker } from "@/components/TickerPicker";
 import { useWorkspace } from "@/components/Workspace";
@@ -13,7 +14,7 @@ import { millions, mult, pct, usd } from "@/lib/format";
 type Co = Record<string, Num> & { ticker: string; name: string };
 interface Stats { median: Num; mean: Num; p25: Num; p75: Num; min: Num; max: Num; n: number }
 interface Implied { multiple: string; label: string; kind: string; target_multiple: Num; peer_median: Num; peer_mean: Num; implied_price_median: Num; implied_price_mean: Num; implied_price_low: Num; implied_price_high: Num; excluded_peers: string[]; formula?: string }
-interface CompsOut { target: Co; peers: Co[]; multiple_stats: Record<string, Stats>; operating_stats: Record<string, Stats>; implied_prices: Implied[]; blended_implied_price: Num; blended_upside: Num; is_demo: boolean }
+interface CompsOut { target: Co; peers: Co[]; multiple_stats: Record<string, Stats>; operating_stats: Record<string, Stats>; implied_prices: Implied[]; blended_implied_price: Num; blended_upside: Num; is_demo: boolean; skipped?: { ticker: string; reason: string }[] }
 
 const MULTS: [string, string][] = [["pe", "P/E"], ["ev_ebitda", "EV/EBITDA"], ["ev_revenue", "EV/Revenue"], ["ps", "P/S"], ["pb", "P/B"]];
 const SHORT: Record<string, string> = { ev_revenue: "EV/Rev", revenue_growth: "Rev growth", gross_margin: "Gross mgn", ebitda_margin: "EBITDA mgn", net_margin: "Net mgn" };
@@ -98,7 +99,7 @@ export default function CompsPage() {
   const all = out ? [out.target, ...out.peers] : [];
   const nmCls = (c: Co, k: string) => (c.ticker !== ticker && (c[k] === null || (c[k] as number) <= 0 || (c[k] as number) > 100) ? "text-faint" : undefined);
   const cols: Column<Co>[] = [
-    { key: "t", label: "Company", sort: (c) => c.ticker, render: (c) => <span><span className="num font-semibold text-fg">{c.ticker}</span> <span className="text-[11.5px] text-muted">{c.name}</span></span> },
+    { key: "t", label: "Company", sort: (c) => c.ticker, render: (c) => <span className="flex items-center gap-2"><CompanyLogo ticker={c.ticker} size={18} /><span className="min-w-0"><span className="num block font-semibold leading-tight text-fg">{c.ticker}</span><span className="block max-w-[130px] truncate text-[11px] font-normal leading-tight text-muted">{c.name}</span></span></span> },
     { key: "market_cap", label: "Mkt cap", align: "right", sort: (c) => c.market_cap, render: (c) => millions(c.market_cap) },
     { key: "enterprise_value", label: "EV", align: "right", sort: (c) => c.enterprise_value, render: (c) => millions(c.enterprise_value) },
     ...MULTS.map(([k, l]) => ({ key: k, label: SHORT[k] ?? l, align: "right" as const, sort: (c: Co) => c[k], render: (c: Co) => <span className={nmCls(c, k)}>{mult(c[k])}</span> })),
@@ -117,10 +118,10 @@ export default function CompsPage() {
               const on = (peers ?? []).includes(u.ticker);
               return (
                 <button key={u.ticker} onClick={() => toggle(u.ticker)} aria-pressed={on} title={`${u.name} · ${u.sector}`}
-                  className={clsx("flex items-center gap-1.5 rounded-[4px] border px-2 py-[3px] text-[11.5px] transition-colors",
+                  className={clsx("flex items-center gap-1.5 rounded-[4px] border px-2 py-1 text-[12px]",
                     on ? "border-accent/60 bg-accent-soft text-fg" : "border-line text-muted hover:border-line-strong hover:text-fg")}>
                   <span className={clsx("h-1.5 w-1.5 rounded-full", on ? "bg-accent" : "bg-line-strong")} />
-                  <b className="num font-semibold">{u.ticker}</b> <span className="hidden text-[11px] sm:inline">{u.name}</span>
+                  <b className="num font-semibold">{u.ticker}</b> <span className="hidden text-[11.5px] sm:inline">{u.name}</span>
                 </button>
               );
             })}
@@ -129,17 +130,22 @@ export default function CompsPage() {
         )}
       </Card>
 
-      {peers !== null && peers.length === 0 ? <Notice>Select at least one peer to run the analysis.</Notice> : error ? <ErrorState message={error} /> : loading || !out ? <Loading rows={8} /> : (
+      {peers !== null && peers.length === 0 ? <Notice>{defaults && defaults.length === 0
+          ? <>CapitalLens has no default peer group for {ticker}. Pick companies above, or add any ticker with the search box, to run the analysis.</>
+          : "Select at least one peer to run the analysis."}</Notice> : error ? <ErrorState message={error} /> : loading || !out ? <Loading rows={8} /> : (
         <div className="space-y-3">
+          {out.skipped?.length ? (
+            <Notice tone="warn">Left out of the peer group because their data can&apos;t be used: {out.skipped.map((x) => <span key={x.ticker} title={x.reason}><b className="num">{x.ticker}</b> ({x.reason.split(";")[0].replace(/\.$/, "").replace(new RegExp(`^${x.ticker} `), "")})</span>).reduce<React.ReactNode[]>((acc, el, i) => (i ? [...acc, "; ", el] : [el]), [])}.</Notice>
+          ) : null}
           <StatGrid className="grid-cols-2 md:grid-cols-4">
-            <Stat label="Current price" value={usd(out.target.price)} sub={`${ticker} · ${out.is_demo ? "demo price" : "last close"}`} />
-            <Stat label="Blended implied price" value={usd(out.blended_implied_price)} sub="median of the five median-multiple prices" className="border-l-2 border-l-accent" />
-            <Stat label="Implied upside" value={<Delta value={out.blended_upside} digits={1} />} sub={out.blended_upside !== null && out.blended_upside >= 0 ? "trades below peer-implied value" : "trades above peer-implied value"} />
-            <Stat label="Peers used" value={out.peers.length} sub={out.peers.map((p) => p.ticker).join(", ")} />
+            <Stat size="lg" label="Current price" value={usd(out.target.price)} sub={`${ticker} · ${out.is_demo ? "demo price" : "last close"}`} />
+            <Stat size="lg" label="Blended implied price" value={usd(out.blended_implied_price)} sub="median of the five median-multiple prices" className="border-l-[3px] border-l-accent bg-accent-soft" />
+            <Stat size="lg" label="Implied upside" value={<Delta value={out.blended_upside} digits={1} />} sub={out.blended_upside !== null && out.blended_upside >= 0 ? "trades below peer-implied value" : "trades above peer-implied value"} />
+            <Stat size="lg" label="Peers used" value={out.peers.length} sub={out.peers.map((p) => p.ticker).join(", ")} />
           </StatGrid>
 
           <Card title="Trading multiples & operating metrics" subtitle="Latest fiscal year · target highlighted · click a header to sort · grey = NM" bodyClass="p-0">
-            <DataTable rows={all} columns={cols} rowKey={(c) => c.ticker} rowClass={(c) => (c.ticker === ticker ? "hl sub" : undefined)} ariaLabel="Comparable companies"
+            <DataTable dense rows={all} columns={cols} rowKey={(c) => c.ticker} rowClass={(c) => (c.ticker === ticker ? "hl sub" : undefined)} ariaLabel="Comparable companies"
               footer={(["median", "mean"] as const).map((st, i) => (
                 <tr key={st} className={clsx("sub", i === 0 && "sep")}>
                   <td className="capitalize">Peer {st}</td><td /><td />
@@ -154,7 +160,7 @@ export default function CompsPage() {
               <Table head={<tr><th className="min-w-[160px]">Multiple</th><th className="text-right">Target</th><th className="text-right">Peer median</th><th className="text-right">Implied price</th><th className="hidden text-right 2xl:table-cell">Implied (mean)</th><th className="text-right">vs price</th></tr>}>
                 {out.implied_prices.map((r) => (
                   <tr key={r.multiple}>
-                    <td className="whitespace-normal">{r.label}{r.excluded_peers.length > 0 && <span className="ml-1.5 text-[10.5px] text-faint">excl. {r.excluded_peers.join(", ")} (NM)</span>}{r.formula && <Formula label="formula">{r.formula}</Formula>}</td>
+                    <td className="whitespace-normal">{r.label}{r.excluded_peers.length > 0 && <span className="ml-1.5 text-[11px] text-faint">excl. {r.excluded_peers.join(", ")} (NM)</span>}{r.formula && <Formula label="formula">{r.formula}</Formula>}</td>
                     <td className="text-right align-top">{mult(r.target_multiple)}</td>
                     <td className="text-right align-top">{mult(r.peer_median)}</td>
                     <td className="text-right align-top font-semibold text-fg">{usd(r.implied_price_median)}</td>

@@ -9,13 +9,14 @@ from openpyxl.chart import BarChart, LineChart, Reference
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-NAVY = PatternFill("solid", fgColor="0B1F3A")
-LIGHT = PatternFill("solid", fgColor="F1F5F9")
+# Brand palette shared with the web app and PDF.
+NAVY = PatternFill("solid", fgColor="0D1522")
+LIGHT = PatternFill("solid", fgColor="F5F7FA")
 WARN = PatternFill("solid", fgColor="FEF3C7")
 WHITE_BOLD = Font(color="FFFFFF", bold=True)
 BOLD = Font(bold=True)
 INPUT = Font(color="1D4ED8")          # banker convention: blue = hard-coded input
-TITLE = Font(bold=True, size=14, color="0B1F3A")
+TITLE = Font(bold=True, size=14, color="0D1522")
 THIN = Border(bottom=Side(style="thin", color="94A3B8"))
 NUM, PCT, MULT, USD = "#,##0;(#,##0)", "0.0%", '0.0"x"', '"$"#,##0.00'
 
@@ -29,7 +30,10 @@ def _header(ws, row: int, values: list, start_col: int = 1) -> None:
 
 def _title(ws, text: str, sub: str, demo: bool) -> None:
     ws["A1"] = text; ws["A1"].font = TITLE
-    ws["A2"] = sub; ws["A2"].font = Font(italic=True, color="64748B")
+    ws["A2"] = sub; ws["A2"].font = Font(italic=True, color="5F6B7D")
+    ws.sheet_properties.tabColor = "059669"
+    ws.oddHeader.right.text = "CapitalLens"; ws.oddHeader.right.color = "059669"
+    ws.oddFooter.left.text = "CapitalLens - educational analysis, not investment advice"; ws.oddFooter.right.text = "Page &P of &N"
     if demo:
         ws["A3"] = "DEMONSTRATION DATA - fictional company; all values are synthetic."
         ws["A3"].fill, ws["A3"].font = WARN, Font(bold=True, color="92400E")

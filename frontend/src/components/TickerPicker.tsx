@@ -53,11 +53,11 @@ export function TickerPicker({ value, onSelect, placeholder = "Search ticker or 
           if (e.key === "Enter") { if (hits[idx]) choose(hits[idx].ticker); else if (q.trim()) choose(q.trim().toUpperCase()); }
           if (e.key === "Escape") { setOpen(false); input.current?.blur(); }
         }}
-        className={clsx("w-full rounded-[5px] border border-line bg-panel-2 pl-8 text-[12.5px] text-fg outline-none transition-colors placeholder:text-faint hover:border-line-strong focus:border-accent focus:bg-panel",
+        className={clsx("w-full rounded-[5px] border border-line bg-panel-2 pl-8 text-[13px] text-fg outline-none placeholder:text-faint hover:border-line-strong focus:border-accent focus:bg-panel focus:shadow-[0_0_0_3px_var(--accent-soft)]",
           compact ? "h-7" : "h-8", shortcut ? "pr-12" : "pr-2")}
       />
       {shortcut && !open && (
-        <kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded-[3px] border border-line px-1 font-mono text-[10px] text-faint sm:block">⌘K</kbd>
+        <kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded-[3px] border border-line px-1 font-mono text-[10.5px] text-faint sm:block">⌘K</kbd>
       )}
       {open && hits.length > 0 && (
         <ul id={listId} role="listbox" className="absolute z-50 mt-1 max-h-80 w-full min-w-64 overflow-auto rounded-[5px] border border-line-strong bg-panel py-1 shadow-pop">
@@ -68,7 +68,7 @@ export function TickerPicker({ value, onSelect, placeholder = "Search ticker or 
               <span className="num w-12 shrink-0 font-semibold text-fg">{h.ticker}</span>
               <span className="min-w-0 flex-1 truncate text-fg-2">{h.name}</span>
               {h.sector && <span className="hidden shrink-0 text-[11px] text-faint sm:inline">{h.sector}</span>}
-              {h.is_demo && <span className="shrink-0 text-[9.5px] font-semibold uppercase tracking-wider text-warn-fg">Demo</span>}
+              {h.is_demo && <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-warn-fg">Demo</span>}
             </li>
           ))}
         </ul>

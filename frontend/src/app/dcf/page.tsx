@@ -37,9 +37,9 @@ const ROWS: [keyof Projection, string, "money" | "pct" | "df"][] = [
 function YearRow({ label, values, onChange, hint, min, max }: { label: string; values: number[]; onChange: (v: number[]) => void; hint?: string; min?: number; max?: number }) {
   return (
     <tr>
-      <td className={clsx("whitespace-nowrap py-[3px] pr-2 text-[12px] text-fg-2", hint && "cursor-help underline decoration-line-strong decoration-dotted underline-offset-2")} title={hint}>{label}</td>
+      <td className={clsx("whitespace-nowrap py-1 pr-2 text-[12.5px] text-fg-2", hint && "cursor-help underline decoration-line-strong decoration-dotted underline-offset-2")} title={hint}>{label}</td>
       {values.map((v, i) => (
-        <td key={i} className="px-[2px] py-[3px]"><PctInput ariaLabel={`${label} year ${i + 1}`} value={v} min={min} max={max} onChange={(x) => onChange(values.map((y, j) => (j === i ? x : y)))} /></td>
+        <td key={i} className="px-[2px] py-[3px]"><PctInput compact ariaLabel={`${label} year ${i + 1}`} value={v} min={min} max={max} onChange={(x) => onChange(values.map((y, j) => (j === i ? x : y)))} /></td>
       ))}
     </tr>
   );
@@ -47,7 +47,7 @@ function YearRow({ label, values, onChange, hint, min, max }: { label: string; v
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <label className="grid grid-cols-[1fr_104px] items-center gap-2 text-[12px]" title={hint}>
+    <label className="grid grid-cols-[1fr_108px] items-center gap-2 text-[12.5px]" title={hint}>
       <span className={clsx("text-fg-2", hint && "cursor-help underline decoration-line-strong decoration-dotted underline-offset-2")}>{label}</span>{children}
     </label>
   );
@@ -102,7 +102,7 @@ export default function DcfPage() {
         <div className="min-w-0 space-y-3">
           <Card title="Operating assumptions" subtitle="Defaults derived from reported history · hover an underlined label for the rationale">
             <div className="-mx-1 overflow-x-auto px-1"><table className="w-full min-w-[380px]">
-              <thead><tr><th />{years.map((y) => <th key={y} className="num pb-1 text-right text-[10px] font-medium text-muted">{y}</th>)}</tr></thead>
+              <thead><tr><th />{years.map((y) => <th key={y} className="num pb-1 text-right text-[10.5px] font-medium text-muted">{y}</th>)}</tr></thead>
               <tbody>
                 <YearRow label="Revenue growth" hint={d.rationale.revenue_growth} values={a.revenue_growth} min={-0.5} max={1} onChange={(v) => set("revenue_growth", v)} />
                 <YearRow label="EBIT margin" hint={d.rationale.ebit_margin} values={a.ebit_margin} min={-0.5} max={0.8} onChange={(v) => set("ebit_margin", v)} />
@@ -166,25 +166,25 @@ export default function DcfPage() {
           {!r ? <Loading rows={6} label="Calculating…" /> : (
             <div className={clsx("space-y-3 transition-opacity", loading && "opacity-80")}>
               <StatGrid className="grid-cols-2 md:grid-cols-3 2xl:grid-cols-6">
-                <Stat label="Intrinsic value / share" value={<span className="text-[19px]">{usd(r.value_per_share)}</span>} sub={`WACC ${pct(effectiveWacc, 2)} · ${a.terminal_method === "perpetuity" ? `g ${pct(a.terminal_growth, 1)}` : `${a.exit_multiple.toFixed(1)}x exit`}`} className="border-l-2 border-l-accent" />
-                <Stat label="Current price" value={<span className="text-[19px]">{usd(r.current_price)}</span>} sub={d.is_demo ? "demo price" : "last close"} />
-                <Stat label="Upside / (downside)" value={<span className="text-[19px]"><Delta value={r.upside} digits={1} /></span>} sub={r.upside !== null ? (r.upside >= 0 ? "model value above price" : "model value below price") : ""} />
-                <Stat label="Enterprise value" value={millions(r.enterprise_value)} />
-                <Stat label="Equity value" value={millions(r.equity_value)} sub={r.net_debt < 0 ? `incl. net cash ${millions(-r.net_debt)}` : `after net debt ${millions(r.net_debt)}`} />
-                <Stat label="Terminal value % EV" value={pct(r.terminal_value_share_of_ev)} tone={r.terminal_value_share_of_ev > 0.8 ? "text-warn-fg" : undefined} sub={r.terminal_value_share_of_ev > 0.8 ? "high: check terminal inputs" : "share of EV from TV"} />
+                <Stat size="lg" label="Intrinsic value / share" value={<span className="text-[24px] text-accent">{usd(r.value_per_share)}</span>} sub={`WACC ${pct(effectiveWacc, 2)} · ${a.terminal_method === "perpetuity" ? `g ${pct(a.terminal_growth, 1)}` : `${a.exit_multiple.toFixed(1)}x exit`}`} className="border-l-[3px] border-l-accent bg-accent-soft" />
+                <Stat size="lg" label="Current price" value={<span className="text-[24px]">{usd(r.current_price)}</span>} sub={d.is_demo ? "demo price" : "last close"} />
+                <Stat size="lg" label="Upside / (downside)" value={<span className="text-[24px]"><Delta value={r.upside} digits={1} /></span>} sub={r.upside !== null ? (r.upside >= 0 ? "model value above price" : "model value below price") : ""} />
+                <Stat size="lg" label="Enterprise value" value={millions(r.enterprise_value)} />
+                <Stat size="lg" label="Equity value" value={millions(r.equity_value)} sub={r.net_debt < 0 ? `incl. net cash ${millions(-r.net_debt)}` : `after net debt ${millions(r.net_debt)}`} />
+                <Stat size="lg" label="Terminal value % EV" value={pct(r.terminal_value_share_of_ev)} tone={r.terminal_value_share_of_ev > 0.8 ? "text-warn-fg" : undefined} sub={r.terminal_value_share_of_ev > 0.8 ? "high: check terminal inputs" : "share of EV from TV"} />
               </StatGrid>
 
               <Card title="Free cash flow projection" subtitle="USD millions · click a row to expand its formulas" bodyClass="p-0">
                 <Table head={<tr><th>USD m</th>{r.projections.map((p) => <th key={p.year} className="text-right">FY{p.year}E</th>)}</tr>}>
                   {ROWS.map(([k, l, kind]) => (
                     [<tr key={k} onClick={() => setOpenRow(openRow === k ? null : k)} aria-expanded={r.projections[0].formulas[k as string] ? openRow === k : undefined}
-                      className={clsx("cursor-pointer", (k === "ufcf" || k === "pv_ufcf" || k === "nopat" || k === "revenue" || k === "ebit") && "sub", (k === "ufcf" || k === "nopat") && "sep", kind === "pct" && "text-muted")}>
-                      <td className="whitespace-pre">{l} <span className="font-mono text-[10px] text-accent">{r.projections[0].formulas[k as string] ? (openRow === k ? "▾" : "ƒ") : ""}</span></td>
+                      className={clsx("cursor-pointer", k === "ufcf" ? "total" : (k === "pv_ufcf" || k === "nopat" || k === "revenue" || k === "ebit") && "sub", k === "nopat" && "sep", kind === "pct" && "text-muted")}>
+                      <td className="whitespace-pre">{l} <span className="font-mono text-[10.5px] text-accent">{r.projections[0].formulas[k as string] ? (openRow === k ? "▾" : "ƒ") : ""}</span></td>
                       {r.projections.map((p) => <td key={p.year} className="text-right">{kind === "pct" ? pct(p[k] as number) : kind === "df" ? (p[k] as number).toFixed(4) : fin(p[k] as number)}</td>)}
                     </tr>,
                     openRow === k && r.projections[0].formulas[k as string] ? (
                       <tr key={`${k}-f`}><td colSpan={6} className="whitespace-normal bg-panel-2">
-                        <div className="grid gap-1 py-1 font-mono text-[11px] text-fg-2 md:grid-cols-2">{r.projections.map((p) => <div key={p.year}><span className="text-muted">FY{p.year}E:</span> {p.formulas[k as string]}</div>)}</div>
+                        <div className="fade-in grid gap-1 py-1 font-mono text-[11.5px] text-fg-2 md:grid-cols-2">{r.projections.map((p) => <div key={p.year}><span className="text-muted">FY{p.year}E:</span> {p.formulas[k as string]}</div>)}</div>
                       </td></tr>) : null]
                   ))}
                 </Table>

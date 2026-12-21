@@ -151,3 +151,40 @@ def test_fiscal_year_label_for_52_53_week_years():
     assert live._fiscal_year("2023-01-01") == 2022
     assert live._fiscal_year("2023-12-31") == 2023
     assert live._fiscal_year("2025-09-27") == 2025
+
+
+def test_display_name_title_cases_edgar_capitals():
+    assert live.display_name("MICROSOFT CORP") == "Microsoft Corp."
+    assert live.display_name("AMAZON COM INC") == "Amazon.com Inc."
+    assert live.display_name("AT&T INC.") == "AT&T Inc."
+    assert live.display_name("COSTCO WHOLESALE CORP /NEW") == "Costco Wholesale Corp."
+    assert live.display_name("Apple Inc.") == "Apple Inc."
+
+
+def test_live_companies_get_default_peers(monkeypatch):
+    from app.data import service
+    assert service.default_peers("AAPL") == ["MSFT", "GOOGL", "AMZN", "META"]
+    assert "XOM" not in service.default_peers("CVX")          # no usable annual SEC data for XOM's new registrant
+    # Not curated, but in the dashboard universe: same-sector universe companies.
+    monkeypatch.setattr(service, "LIVE_PEERS", {})
+    assert set(service.default_peers("MSFT")) == {"AAPL", "NVDA", "AVGO"}
+    assert service.default_peers("ZZZZ") == []                 # unknown company: no guess
+
+
+def test_comps_skips_unusable_peers(monkeypatch):
+    from app import analysis
+    from app.data import service
+    real_fin = service.financials
+
+    def fin(t):
+        if t == "BADX":
+            raise live.DataUnavailable("BADX was not found in the SEC EDGAR ticker list.")
+        return real_fin(t)
+    monkeypatch.setattr(service, "financials", fin)
+    real_prof = service.profile
+    monkeypatch.setattr(service, "profile", lambda t: {"ticker": t, "name": t, "is_demo": True} if t == "BADX" else real_prof(t))
+    out = analysis.comps_for("NVTK", ["HLXS", "BADX"])
+    assert [p["ticker"] for p in out["peers"]] == ["HLXS"]
+    assert out["skipped"][0]["ticker"] == "BADX"
+    with pytest.raises(live.DataUnavailable):
+        analysis.comps_for("NVTK", ["BADX"])

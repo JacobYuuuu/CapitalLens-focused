@@ -10,6 +10,9 @@ import { api, type Holding, type Num, type SavedPortfolio } from "@/lib/api";
 import { num, pct, signedPct, timeAxis, usd } from "@/lib/format";
 import { useLocalStorage } from "@/lib/hooks";
 
+/** "2025-04-30" -> "Apr '25" for compact date ranges. */
+const monthYear = (iso: string) => { const d = new Date(`${iso}T00:00:00Z`); return Number.isNaN(d.getTime()) ? iso : `${d.toLocaleString("en-US", { month: "short", timeZone: "UTC" })} '${String(d.getUTCFullYear()).slice(2)}`; };
+
 export interface Analysis {
   summary: Record<string, number | string | null>;
   positions: { ticker: string; sector: string; shares_entered: number; shares_current: number; purchase_price: number; purchase_date: string; cost_basis: number; last_price: number; market_value: number; dividends_received: number; unrealized_pl: number; total_pl: number; total_return: Num; weight: number; contribution_to_return: number }[];
@@ -121,7 +124,7 @@ export default function PortfolioPage() {
   const posCols: Column<Pos>[] = [
     { key: "t", label: "Ticker", sort: (p) => p.ticker, render: (p) => <span className="num font-semibold text-fg">{p.ticker}</span> },
     { key: "sector", label: "Sector", sort: (p) => p.sector, render: (p) => <span className="text-muted">{p.sector}</span>, className: "hidden lg:table-cell" },
-    { key: "sh", label: "Shares", align: "right", sort: (p) => p.shares_current, render: (p) => <>{num(p.shares_current)}{p.shares_current !== p.shares_entered && <span className="ml-1 text-[10px] text-faint" title="Split-adjusted">({num(p.shares_entered)} entered)</span>}</> },
+    { key: "sh", label: "Shares", align: "right", sort: (p) => p.shares_current, render: (p) => <>{num(p.shares_current)}{p.shares_current !== p.shares_entered && <span className="ml-1 text-[10.5px] text-faint" title="Split-adjusted">({num(p.shares_entered)} entered)</span>}</> },
     { key: "cost", label: "Cost", align: "right", sort: (p) => p.cost_basis, render: (p) => usd0(p.cost_basis) },
     { key: "px", label: "Price", align: "right", sort: (p) => p.last_price, render: (p) => usd(p.last_price) },
     { key: "mv", label: "Market value", align: "right", sort: (p) => p.market_value, render: (p) => usd0(p.market_value) },
@@ -165,13 +168,13 @@ export default function PortfolioPage() {
       {!res ? (busy ? <Loading rows={6} label="Running analytics…" /> : <Notice>Add holdings and run the analysis.</Notice>) : (
         <div className={clsx("space-y-3 transition-opacity", busy && "opacity-60")}>
           <StatGrid className="grid-cols-2 sm:grid-cols-4 xl:grid-cols-7">
-            <Stat label="Total value" value={usd0(s!.total_value as number)} sub={`incl. ${usd0(s!.cash_from_dividends as number)} dividend cash`} className="border-l-2 border-l-accent" />
+            <Stat label="Total value" value={usd0(s!.total_value as number)} sub={`incl. ${usd0(s!.cash_from_dividends as number)} dividends`} className="border-l-2 border-l-accent" />
             <Stat label="Total P&L" value={<span className={(s!.total_pl as number) >= 0 ? "text-pos" : "text-neg"}>{usd0(s!.total_pl as number)}</span>} sub={`cost basis ${usd0(s!.cost_basis as number)}`} />
-            <Stat label="Total return" value={<Delta value={s!.total_return as number} digits={1} />} hint="(market value + dividends − cost) / cost" sub="money-weighted, on cost" />
+            <Stat label="Total return" value={<Delta value={s!.total_return as number} digits={1} />} hint="(market value + dividends − cost) / cost" sub="on cost basis" />
             <Stat label="TWR" value={<Delta value={s!.time_weighted_return as number} digits={1} arrow={false} />} sub={<>bmk <Delta value={s!.benchmark_return as number} digits={1} arrow={false} /></>} hint="Time-weighted return removes the effect of purchase timing" />
-            <Stat label="Annualized return" value={pct(s!.annualized_return as number)} sub={`bmk ${pct(s!.benchmark_annualized_return as number)}`} />
-            <Stat label="Annualized volatility" value={pct(s!.annualized_volatility as number)} sub={`bmk ${pct(s!.benchmark_volatility as number)}`} />
-            <Stat label="Max drawdown" value={<span className="text-neg">{pct(s!.max_drawdown as number)}</span>} sub={`${s!.max_drawdown_peak} → ${s!.max_drawdown_trough}`} />
+            <Stat label="Ann. return" hint="Annualized (geometric) return" value={pct(s!.annualized_return as number)} sub={`bmk ${pct(s!.benchmark_annualized_return as number)}`} />
+            <Stat label="Ann. volatility" hint="Annualized standard deviation of daily returns" value={pct(s!.annualized_volatility as number)} sub={`bmk ${pct(s!.benchmark_volatility as number)}`} />
+            <Stat label="Max drawdown" value={<span className="text-neg">{pct(s!.max_drawdown as number)}</span>} sub={`${monthYear(String(s!.max_drawdown_peak))} → ${monthYear(String(s!.max_drawdown_trough))}`} hint={`Peak ${s!.max_drawdown_peak} → trough ${s!.max_drawdown_trough}`} />
             <Stat label="Sharpe ratio" value={num(s!.sharpe_ratio as number, 2)} hint="Annualized excess return / volatility" sub={`rf ${pct(s?.risk_free_rate as number)}`} />
             <Stat label="Sortino ratio" value={num(s!.sortino_ratio as number, 2)} sub="downside deviation" />
             <Stat label="Beta" value={num(s!.beta as number, 2)} hint="OLS slope of daily excess returns vs benchmark" sub={`vs ${res.benchmark.ticker}`} />
@@ -199,7 +202,7 @@ export default function PortfolioPage() {
                     <Line dataKey="benchmark" name={res.benchmark.name} stroke={SERIES[1]} strokeWidth={1.75} dot={false} isAnimationActive={false} />
                   </LineChart>
                 </ResponsiveContainer>
-                <div className="mt-2 text-[10.5px] font-medium uppercase tracking-[0.05em] text-muted">Drawdown from running peak</div>
+                <div className="mt-2 text-[11px] font-medium uppercase tracking-[0.05em] text-muted">Drawdown from running peak</div>
                 <ResponsiveContainer width="100%" height={90}>
                   <AreaChart data={perf} syncId="pf">
                     <XAxis dataKey="date" hide /><YAxis {...axisProps} width={40} orientation="right" tickFormatter={(v) => `${(Number(v) * 100).toFixed(0)}%`} />

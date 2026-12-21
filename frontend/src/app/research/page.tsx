@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PriceChart } from "@/components/charts/PriceChart";
+import { CompanyLogo } from "@/components/CompanyLogo";
 import { axisProps, gridProps, LegendDot, SERIES, tooltipStyle, useMounted } from "@/components/charts/common";
 import { Button, Card, DataTable, Delta, ErrorState, Loading, Segmented, Skeleton, SourceTag, Stat, StatGrid, Table, type Column } from "@/components/ui";
 import { useLiveApi, useWorkspace } from "@/components/Workspace";
@@ -48,12 +49,12 @@ function StatementTable({ r, stmt }: { r: Research; stmt: Stmt }) {
         <span className="text-[11px] text-muted">{f.units} · fiscal years ending {f.period_ends[0].slice(5)} · negatives in parentheses</span>
         <Segmented ariaLabel="Statement view" value={view} onChange={setView} options={[{ value: "reported", label: "As reported" }, { value: "common", label: stmt === "balance_sheet" ? "% of assets" : "% of revenue" }, { value: "yoy", label: "YoY" }]} />
       </div>
-      <Table head={<tr><th className="w-[38%]">Line item</th>{f.fiscal_years.map((y, i) => <th key={y} className="text-right">FY{y}<div className="font-mono text-[9.5px] font-normal normal-case tracking-normal text-faint">{f.period_ends[i]}</div></th>)}</tr>}>
+      <Table head={<tr><th className="w-[38%]">Line item</th>{f.fiscal_years.map((y, i) => <th key={y} className="text-right">FY{y}<div className="font-mono text-[10px] font-normal normal-case tracking-normal text-faint">{f.period_ends[i]}</div></th>)}</tr>}>
         {lines.map(([k, vals]) => (
           <tr key={k} className={clsx(SUBTOTALS.has(k) && "sub sep")}>
             <td className={clsx(!SUBTOTALS.has(k) && "pl-6 text-fg-2")}>
               {label(k)}
-              {f.source.derived?.some((d) => d.startsWith(k)) && <span title="Derived from other reported lines" className="ml-1.5 text-[10px] text-faint">derived</span>}
+              {f.source.derived?.some((d) => d.startsWith(k)) && <span title="Derived from other reported lines" className="ml-1.5 text-[10.5px] text-faint">derived</span>}
             </td>
             {vals.map((v, i) => <td key={i} className={clsx("text-right", yoyTone(v, i, vals))}>{cell(k, v, i, vals)}</td>)}
           </tr>
@@ -175,7 +176,7 @@ function RangeBar({ low, high, value }: { low: number; high: number; value: numb
         <div className="absolute inset-y-0 left-0 rounded-full bg-line-strong" style={{ width: `${t * 100}%` }} />
         <div className="absolute top-1/2 h-2.5 w-[3px] -translate-y-1/2 rounded-sm bg-fg" style={{ left: `calc(${t * 100}% - 1.5px)` }} />
       </div>
-      <div className="num mt-1 flex justify-between text-[10px] text-muted"><span>{usd(low, 0)}</span><span className="font-sans text-faint">52W</span><span>{usd(high, 0)}</span></div>
+      <div className="num mt-1 flex justify-between text-[10.5px] text-muted"><span>{usd(low, 0)}</span><span className="font-sans text-faint">52W</span><span>{usd(high, 0)}</span></div>
     </div>
   );
 }
@@ -186,7 +187,8 @@ const TABS: { value: Tab; label: string }[] = [
 ];
 
 export default function ResearchPage() {
-  const { ticker } = useWorkspace();
+  const { ticker, meta } = useWorkspace();
+  const intraday = !!meta?.market?.open;
   const router = useRouter();
   const { data: r, error, loading, reload } = useLiveApi<Research>(`/company/${ticker}`);
   const px = useLiveApi<{ rows: PriceBar[]; source: Source; adjustment: string; splits: { date: string; ratio: number }[] }>(`/prices/${ticker}`);
@@ -201,23 +203,30 @@ export default function ResearchPage() {
   return (
     <div className="space-y-3">
       {/* Identity bar */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-md border border-line bg-panel px-4 py-3">
-        <div className="min-w-0">
-          <div className="flex items-baseline gap-2.5">
-            <h1 className="num text-[20px] font-semibold leading-none text-fg">{p.ticker}</h1>
-            <span className="truncate text-[14px] font-medium text-fg-2">{p.name}</span>
-          </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[11.5px] text-muted">
-            <span>{p.sector}</span><span className="text-faint">/</span><span>{p.industry}</span><span className="text-faint">/</span><span>{p.exchange}</span>
-            {p.ipo_date && <><span className="text-faint">/</span><span>IPO {p.ipo_date}</span></>}
+      <div className="flex flex-wrap items-center gap-x-7 gap-y-3 rounded-md border border-line bg-panel px-4 py-3.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <CompanyLogo ticker={p.ticker} size={40} className="rounded-md" />
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-2.5">
+              <h1 className="truncate text-[19px] font-semibold leading-none tracking-[-0.02em] text-fg">{p.name}</h1>
+              <span className="num shrink-0 rounded-[4px] border border-line bg-panel-2 px-1.5 py-px text-[12px] font-semibold text-fg-2">{p.ticker}</span>
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[12px] text-muted">
+              <span>{p.exchange}</span><span className="text-faint">·</span><span>{p.sector}</span>
+              {p.industry && <><span className="text-faint">·</span><span>{p.industry}</span></>}
+              {p.ipo_date && <><span className="text-faint">·</span><span>IPO {p.ipo_date}</span></>}
+            </div>
           </div>
         </div>
-        <div className="flex items-baseline gap-2.5">
-          <span className="num text-[22px] font-semibold leading-none text-fg">{usd(q.price)}</span>
-          <Delta value={q.change_pct} className="text-[13px]" />
+        <div>
+          <div className="flex items-baseline gap-2.5">
+            <span className="num text-[24px] font-semibold leading-none tracking-[-0.02em] text-fg">{usd(q.price)}</span>
+            <Delta value={q.change_pct} className="text-[14px] font-medium" />
+          </div>
+          <div className="mt-1.5 text-[11.5px] text-muted">{q.quote_time && intraday ? "Intraday" : "Last close"} · <span className="num">{q.as_of}</span> · <span className="num">{q.change >= 0 ? "+" : "−"}{usd(Math.abs(q.change))}</span> {intraday ? "today" : "on the day"}</div>
         </div>
         <RangeBar low={q.low_52w} high={q.high_52w} value={q.price} />
-        <div className="num grid grid-cols-3 gap-x-4 text-[11px]">
+        <div className="num grid grid-cols-3 gap-x-4 text-[12px]">
           <span className="font-sans text-muted">1M</span><span className="font-sans text-muted">YTD</span><span className="font-sans text-muted">1Y</span>
           <Delta value={q.return_1m} arrow={false} digits={1} /><Delta value={q.return_ytd} arrow={false} digits={1} /><Delta value={q.return_1y} arrow={false} digits={1} />
         </div>
@@ -228,7 +237,7 @@ export default function ResearchPage() {
         </div>
       </div>
 
-      <StatGrid className="grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 2xl:grid-cols-12">
+      <StatGrid className="grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 min-[1800px]:grid-cols-12">
         <Stat label="Market cap" value={millions(v.market_cap)} />
         <Stat label="Enterprise value" value={millions(v.enterprise_value)} sub={v.total_debt - v.cash < 0 ? `net cash ${millions(v.cash - v.total_debt)}` : `net debt ${millions(v.total_debt - v.cash)}`} />
         <Stat label={`Revenue ${fy}`} value={millions(f.income_statement.revenue[last])} sub={`${pct(rat.cagr.revenue)} 4-yr CAGR`} />
@@ -247,7 +256,7 @@ export default function ResearchPage() {
         <div role="tablist" aria-label="Research sections" className="-mb-px flex overflow-x-auto">
           {TABS.map((t) => (
             <button key={t.value} role="tab" aria-selected={tab === t.value} onClick={() => setTab(t.value)}
-              className={clsx("whitespace-nowrap border-b-2 px-3 py-2 text-[12.5px] font-medium transition-colors",
+              className={clsx("whitespace-nowrap border-b-2 px-3.5 py-2.5 text-[13px] font-medium",
                 tab === t.value ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg")}>
               {t.label}
             </button>
@@ -261,7 +270,7 @@ export default function ResearchPage() {
           <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
             <Card title="Price & volume" subtitle={<SourceTag source={px.data?.source} period={px.data?.adjustment} />}>
               {px.error ? <ErrorState message={px.error} onRetry={px.reload} /> : !px.data ? <Loading rows={8} /> : <PriceChart rows={px.data.rows} ticker={ticker} height={250} />}
-              {px.data?.splits?.length ? <p className="mt-1 text-[10.5px] text-faint">Split: {px.data.splits.map((s) => `${s.ratio}-for-1 on ${s.date}`).join(", ")} (history adjusted)</p> : null}
+              {px.data?.splits?.length ? <p className="mt-1 text-[11px] text-faint">Split: {px.data.splits.map((s) => `${s.ratio}-for-1 on ${s.date}`).join(", ")} (history adjusted)</p> : null}
             </Card>
             <Card title="Business profile">
               <p className="text-[12.5px] leading-relaxed text-fg-2">{p.description}</p>

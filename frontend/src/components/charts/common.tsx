@@ -2,16 +2,16 @@
 import { useId, useSyncExternalStore } from "react";
 
 export const SERIES = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s6)"];
-export const axisProps = { stroke: "var(--border)", tick: { fill: "var(--muted)", fontSize: 10.5 }, tickLine: false, axisLine: false } as const;
+export const axisProps = { stroke: "var(--border)", tick: { fill: "var(--muted)", fontSize: 11 }, tickLine: false, axisLine: false } as const;
 /** Tick style for category (text) axes: Inter instead of the numeric mono face. */
-export const textTick = { fill: "var(--fg-2)", fontSize: 11.5, style: { fontFamily: "var(--font-inter), ui-sans-serif, sans-serif" } } as const;
+export const textTick = { fill: "var(--fg-2)", fontSize: 12, style: { fontFamily: "var(--font-inter), ui-sans-serif, sans-serif" } } as const;
 export const gridProps = { stroke: "var(--grid)", strokeDasharray: "0", vertical: false } as const;
 export const tooltipStyle = {
   contentStyle: {
-    background: "var(--panel)", border: "1px solid var(--border-strong)", borderRadius: 5, fontSize: 11.5, color: "var(--fg)",
-    padding: "6px 9px", boxShadow: "var(--shadow-pop)", fontFamily: "var(--font-jetbrains), ui-monospace, monospace",
+    background: "var(--panel)", border: "1px solid var(--border-strong)", borderRadius: 6, fontSize: 12, color: "var(--fg)",
+    padding: "7px 10px", boxShadow: "var(--shadow-pop)", fontFamily: "var(--font-jetbrains), ui-monospace, monospace",
   },
-  labelStyle: { color: "var(--muted)", fontWeight: 500, marginBottom: 3, fontFamily: "var(--font-inter), sans-serif", fontSize: 11 },
+  labelStyle: { color: "var(--muted)", fontWeight: 500, marginBottom: 4, paddingBottom: 4, borderBottom: "1px solid var(--border)", fontFamily: "var(--font-inter), sans-serif", fontSize: 11.5 },
   itemStyle: { color: "var(--fg)", padding: "1px 0" },
   cursor: { stroke: "var(--faint)", strokeWidth: 1, strokeDasharray: "3 3" },
   animationDuration: 120,
@@ -20,8 +20,8 @@ export const tooltipStyle = {
 /** Wrapper for custom tooltip content so every chart's hover card looks the same. */
 export function TipCard({ title, children }: { title?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="rounded-[5px] border border-line-strong bg-panel px-2.5 py-1.5 text-[11.5px] shadow-pop">
-      {title && <div className="mb-1 text-[11px] font-medium text-muted">{title}</div>}
+    <div className="rounded-md border border-line-strong bg-panel px-2.5 py-2 text-[12px] shadow-pop">
+      {title && <div className="mb-1.5 border-b border-line pb-1 text-[11.5px] font-medium text-muted">{title}</div>}
       <div className="num">{children}</div>
     </div>
   );
@@ -41,12 +41,15 @@ export function divergingColor(v: number | null, maxAbs: number) {
   return `color-mix(in oklab, ${pole} ${Math.round(t * 85)}%, var(--div-mid))`;
 }
 
-/** Performance colour: emerald for gains, muted red for losses, scaled by magnitude. */
+/**
+ * Performance colour: emerald for gains, muted red for losses, scaled by magnitude.
+ * Intensity runs 8-46% so cell text (always the body ink) keeps at least 4.5:1 contrast in both themes.
+ */
 export function perfColor(v: number | null, maxAbs: number) {
   if (v === null || !Number.isFinite(v)) return "var(--panel-2)";
   const t = Math.min(1, Math.abs(v) / (maxAbs || 1));
   const pole = v >= 0 ? "var(--up)" : "var(--down)";
-  return `color-mix(in oklab, ${pole} ${Math.round(12 + t * 58)}%, var(--panel))`;
+  return `color-mix(in oklab, ${pole} ${Math.round(8 + Math.sqrt(t) * 38)}%, var(--panel))`;
 }
 
 export function Sparkline({ values, width = 120, height = 32, area = false }: { values: number[]; width?: number; height?: number; area?: boolean }) {
@@ -77,8 +80,8 @@ export function Sparkline({ values, width = 120, height = 32, area = false }: { 
 
 export function LegendDot({ color, label, line }: { color: string; label: React.ReactNode; line?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-[11.5px] text-fg-2">
-      {line ? <span className="h-0.5 w-3 rounded-full" style={{ background: color }} /> : <span className="h-2 w-2 rounded-[2px]" style={{ background: color }} />}
+    <span className="inline-flex items-center gap-1.5 text-[12px] text-fg-2">
+      {line ? <span className="h-[2px] w-3.5 rounded-full" style={{ background: color }} /> : <span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: color }} />}
       {label}
     </span>
   );

@@ -91,7 +91,7 @@ export default function AssistantPage() {
               <textarea aria-label="Ask a question" value={question} onChange={(e) => setQuestion(e.target.value)} rows={3} placeholder={`Ask about ${ticker}: "Is the margin expansion sustainable?"`}
                 onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && question.trim() && !busy) ask("question"); }}
                 className={clsx(fieldCls, "w-full resize-none py-1.5 leading-snug")} />
-              <Button size="sm" className="mt-1.5 w-full" disabled={!question.trim() || !!busy} onClick={() => ask("question")}><Send size={12} /> Ask <kbd className="ml-1 font-mono text-[10px] opacity-60">⌘↵</kbd></Button>
+              <Button size="sm" className="mt-1.5 w-full" disabled={!question.trim() || !!busy} onClick={() => ask("question")}><Send size={12} /> Ask <kbd className="ml-1 font-mono text-[10.5px] opacity-60">⌘↵</kbd></Button>
             </div>
           </Card>
         </div>

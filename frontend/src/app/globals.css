@@ -4,8 +4,8 @@
 
 /*
  * CapitalLens design tokens.
- * Dark (default): charcoal canvas, navy-tinted panels, emerald for gains, muted red for losses.
- * Light: each value selected for a white surface, not an automatic inversion.
+ * Light (default): cool gray canvas, white panels, dark navy sidebar, emerald for gains, muted red for losses.
+ * Dark (optional, remembered): charcoal canvas and navy-tinted panels; each value selected for its own surface.
  */
 :root {
   color-scheme: light;
@@ -37,6 +37,7 @@
   --nav-border: #1c2738;
   --ring: rgba(5, 150, 105, 0.35);
   --row-hover: #f2f5f9;
+  --sub-bg: #f8f9fb;
   /* categorical series - validated order (emerald, blue, orange, violet, yellow, magenta) */
   --s1: #059669; --s2: #257de0; --s3: #f47230; --s4: #6a4ce2; --s5: #f2a600; --s6: #ee7fac;
   /* diverging (blue <-> red, gray midpoint) for correlation / sensitivity */
@@ -75,6 +76,7 @@
   --nav-border: #161d29;
   --ring: rgba(16, 185, 129, 0.4);
   --row-hover: #141b26;
+  --sub-bg: #121923;
   --s1: #10b981; --s2: #338ced; --s3: #e76624; --s4: #9887ef; --s5: #d28e05; --s6: #e24d8b;
   --div-neg: #d9534f; --div-mid: #1e2530; --div-pos: #338ced;
   --up: #22b07d; --down: #d6544f;
@@ -118,9 +120,27 @@ body {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 1.45;
-  font-feature-settings: "cv11" 1, "ss01" 1;
+  /* Inter: straight-sided 1, open digits, and tabular figures so numbers line up in every column. */
+  font-feature-settings: "cv11" 1, "ss01" 1, "tnum" 1;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Typographic scale used across pages: page title > section title > metric > label > supporting text. */
+.t-page { font-size: 17px; font-weight: 600; letter-spacing: -0.015em; color: var(--fg); line-height: 1.2; }
+.t-section { font-size: 13px; font-weight: 600; letter-spacing: -0.005em; color: var(--fg); }
+.t-label { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+
+/* Shared interaction timing: quick, colour-only transitions on every control (base layer, so utilities win). */
+@layer base {
+  button, a, input, select, textarea, [role="tab"], [role="radio"] {
+    transition-property: color, background-color, border-color, box-shadow, opacity;
+    transition-duration: 140ms;
+    transition-timing-function: ease;
+  }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
 }
 
 /* Financial figures: JetBrains Mono with tabular digits. */
@@ -139,32 +159,37 @@ body {
 
 @layer components {
 /* Data tables */
-.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
 .tbl thead th {
   position: sticky; top: 0; z-index: 1;
   background: var(--panel);
   color: var(--muted);
-  font-size: 10.5px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em;
-  padding: 7px 10px; white-space: nowrap; text-align: left;
-  border-bottom: 1px solid var(--border);
+  font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em;
+  padding: 8px 10px; white-space: nowrap; text-align: left;
+  border-bottom: 1px solid var(--border-strong);
 }
-.tbl tbody td { padding: 5px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+.tbl tbody td { padding: 6px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
 .tbl tbody tr:last-child td { border-bottom: 0; }
 .tbl tbody tr { transition: background-color 120ms ease; }
 .tbl tbody tr:hover { background: var(--row-hover); }
 .tbl .r, .tbl th.text-right { text-align: right; }
-.tbl tr.sub td { font-weight: 600; color: var(--fg); }
+/* Subtotals: bold, lightly tinted, ruled above - the way a printed statement separates them. */
+.tbl tr.sub td { font-weight: 600; color: var(--fg); background: var(--sub-bg); }
+.tbl tr.sub:hover td { background: var(--row-hover); }
 .tbl tr.sep td { border-top: 1px solid var(--border-strong); }
+/* Grand totals: double rule underneath. */
+.tbl tr.total td { font-weight: 600; color: var(--fg); border-top: 1px solid var(--border-strong); border-bottom: 3px double var(--border-strong); }
 .tbl tr.hl { background: var(--accent-soft); }
 .tbl tr.hl:hover { background: color-mix(in oklab, var(--accent-soft), var(--row-hover)); }
-.tbl tr.group td { background: var(--panel-2); color: var(--muted); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; padding-top: 4px; padding-bottom: 4px; }
-.tbl.dense tbody td { padding-top: 3px; padding-bottom: 3px; }
+.tbl tr.group td { background: var(--panel-2); color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; padding-top: 4px; padding-bottom: 4px; }
+.tbl.dense tbody td { padding-top: 4px; padding-bottom: 4px; }
+.tbl.dense thead th, .tbl.dense tbody td { padding-left: 8px; padding-right: 8px; }
 
 }
 
 /* Recharts in both themes */
-.recharts-cartesian-axis-tick-value { fill: var(--muted); font-size: 10.5px; font-family: var(--font-jetbrains), ui-monospace, monospace; }
-.recharts-legend-item-text { color: var(--fg-2) !important; font-size: 11.5px; }
+.recharts-cartesian-axis-tick-value { fill: var(--muted); font-size: 11px; font-family: var(--font-jetbrains), ui-monospace, monospace; }
+.recharts-legend-item-text { color: var(--fg-2) !important; font-size: 12px; }
 .recharts-surface:focus, .recharts-wrapper:focus, .recharts-sector:focus { outline: none; }
 
 input[type="range"] { accent-color: var(--accent); }

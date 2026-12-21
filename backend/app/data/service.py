@@ -50,6 +50,40 @@ LIVE_GICS = {
 }
 
 
+# Default comparable-company sets for well-known US issuers: business-model peers that file 10-Ks with
+# the SEC (banks and foreign filers are left out because the industrial template does not fit them).
+# These are starting points only; users can change the peer group on the Comparables page.
+LIVE_PEERS: dict[str, list[str]] = {
+    "AAPL": ["MSFT", "GOOGL", "AMZN", "META"], "MSFT": ["AAPL", "GOOGL", "ORCL", "CRM"],
+    "NVDA": ["AVGO", "AMD", "QCOM", "INTC"], "AMZN": ["WMT", "COST", "GOOGL", "MSFT"],
+    "GOOGL": ["META", "MSFT", "AMZN", "AAPL"], "GOOG": ["META", "MSFT", "AMZN", "AAPL"],
+    "META": ["GOOGL", "NFLX", "MSFT", "AMZN"], "AVGO": ["NVDA", "QCOM", "TXN", "AMD"],
+    "TSLA": ["GM", "F", "RIVN"], "JNJ": ["PFE", "MRK", "ABBV", "LLY"], "LLY": ["JNJ", "MRK", "ABBV", "PFE"],
+    "PFE": ["JNJ", "MRK", "ABBV", "BMY"], "MRK": ["JNJ", "PFE", "ABBV", "LLY"], "ABBV": ["JNJ", "MRK", "PFE", "LLY"],
+    "UNH": ["CVS", "ELV", "CI"], "CVX": ["COP", "EOG"], "XOM": ["CVX", "COP", "EOG"],
+    "WMT": ["COST", "TGT", "AMZN", "HD"], "COST": ["WMT", "TGT", "AMZN"], "HD": ["LOW", "WMT", "TGT"],
+    "PG": ["KO", "PEP", "CL", "KMB"], "KO": ["PEP", "PG", "MDLZ", "KDP"], "PEP": ["KO", "MDLZ", "KDP", "PG"],
+    "MCD": ["SBUX", "YUM", "CMG"], "SBUX": ["MCD", "CMG", "YUM"], "NKE": ["LULU", "DECK", "VFC"],
+    "DIS": ["NFLX", "CMCSA", "WBD"], "NFLX": ["DIS", "WBD", "CMCSA"],
+    "ADBE": ["CRM", "MSFT", "ORCL", "INTU"], "CRM": ["ORCL", "MSFT", "ADBE", "NOW"], "ORCL": ["MSFT", "CRM", "IBM", "NOW"],
+    "CSCO": ["ANET", "HPE", "IBM"], "INTC": ["AMD", "NVDA", "TXN", "QCOM"], "AMD": ["NVDA", "INTC", "AVGO", "QCOM"],
+    "QCOM": ["AVGO", "NVDA", "TXN", "AMD"], "TXN": ["ADI", "MCHP", "NXPI", "QCOM"], "IBM": ["ACN", "ORCL", "MSFT"],
+    "CAT": ["DE", "CMI"], "DE": ["CAT", "AGCO", "CMI"], "BA": ["LMT", "RTX", "GD", "NOC"],
+    "GE": ["RTX", "HON", "LMT"], "HON": ["GE", "MMM", "EMR", "ETN"], "UPS": ["FDX", "EXPD"],
+    "T": ["VZ", "TMUS", "CMCSA"], "VZ": ["T", "TMUS", "CMCSA"], "UBER": ["LYFT", "DASH", "ABNB"],
+    "V": ["MA", "PYPL", "FI"], "MA": ["V", "PYPL", "FI"], "PYPL": ["V", "MA", "FI"],
+}
+
+
+def default_peers(ticker: str) -> list[str]:
+    """Curated peers if we have them, else the other live-universe companies in the same sector."""
+    t = ticker.upper()
+    if t in LIVE_PEERS:
+        return [p for p in LIVE_PEERS[t] if p != t]
+    sector = LIVE_GICS.get(t)
+    return [u for u in live_universe_tickers() if u != t and sector and LIVE_GICS.get(u) == sector][:5]
+
+
 def default_tracked() -> list[str]:
     """Everything the dashboard shows in live mode, so one quote request covers it all."""
     return [*LIVE_INDEX_PROXIES, *LIVE_SECTOR_ETFS.values(), *live_universe_tickers()]
@@ -100,7 +134,7 @@ def profile(ticker: str) -> dict:
         return demo.profile(t)
     _require_live(t)
     prof = live.sec_financials(t)[1]
-    return {**prof, "sector": LIVE_GICS.get(t, prof["sector"])}
+    return {**prof, "sector": LIVE_GICS.get(t, prof["sector"]), "default_peers": default_peers(t)}
 
 
 def financials(ticker: str) -> dict:

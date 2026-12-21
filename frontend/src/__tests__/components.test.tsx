@@ -113,3 +113,31 @@ describe("Delta and SourceTag", () => {
     expect(screen.getAllByText(/2026-12-18/)).toHaveLength(1);
   });
 });
+
+describe("CompanyLogo", () => {
+  it("shows the issuer icon for a known company and falls back to a monogram if it fails to load", async () => {
+    const { CompanyLogo } = await import("@/components/CompanyLogo");
+    const { container, rerender } = render(<CompanyLogo ticker="AAPL" />);
+    const img = container.querySelector("img")!;
+    expect(img.getAttribute("src")).toContain("apple.com");
+    fireEvent.error(img);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toBe("AA");
+    rerender(<CompanyLogo ticker="NVTK" />);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toBe("NV");
+  });
+});
+
+describe("Heatmap", () => {
+  it("scales colour per column when asked, so small daily moves still show", async () => {
+    const { Heatmap } = await import("@/components/charts/Heatmap");
+    const { perfColor } = await import("@/components/charts/common");
+    const { container } = render(<Heatmap rowLabels={["A", "B"]} colLabels={["1D", "1Y"]} values={[[0.01, 0.4], [-0.01, 0.1]]}
+      color={perfColor} scale="column" format={(v) => String(v)} />);
+    const cells = [...container.querySelectorAll("td")].map((td) => (td as HTMLElement).style.background);
+    // the largest 1D move gets full intensity even though it is far smaller than the 1Y moves
+    expect(cells[0]).toContain("46%");
+    expect(cells[1]).toContain("46%");
+  });
+});

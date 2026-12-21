@@ -18,11 +18,13 @@ from reportlab.platypus import (Image, KeepTogether, PageBreak, Paragraph, Simpl
 
 from ..ai.context import fmt_money, mult, pct  # noqa: E402
 
-NAVY = colors.HexColor("#0B1F3A")
-EMERALD = colors.HexColor("#10B981")
-GREY = colors.HexColor("#64748B")
-LIGHT = colors.HexColor("#F1F5F9")
-MPL_NAVY, MPL_EM, MPL_GREY = "#0B1F3A", "#10B981", "#94A3B8"
+# Brand palette - the same values as the web app (sidebar navy, emerald accent, slate text).
+NAVY = colors.HexColor("#0D1522")
+EMERALD = colors.HexColor("#059669")
+EMERALD_LIGHT = colors.HexColor("#34D399")
+GREY = colors.HexColor("#5F6B7D")
+LIGHT = colors.HexColor("#F5F7FA")
+MPL_NAVY, MPL_EM, MPL_GREY = "#0D1522", "#059669", "#94A3B8"
 
 styles = getSampleStyleSheet()
 H1 = ParagraphStyle("H1", parent=styles["Heading1"], textColor=NAVY, fontSize=18, spaceAfter=6)
@@ -145,6 +147,38 @@ def _chart_portfolio(p: dict) -> Image:
     return _fig_to_image(fig)
 
 
+def _logo(canvas, x: float, y: float, size: float) -> None:
+    """Draw the CapitalLens mark (lens + rising line on an emerald tile) with its lower-left corner at (x, y)."""
+    k = size / 24.0
+    px = lambda u: x + u * k  # noqa: E731
+    py = lambda v: y + (24 - v) * k  # noqa: E731  (SVG y runs down)
+    canvas.setFillColor(EMERALD); canvas.roundRect(x, y, size, size, 6 * k, stroke=0, fill=1)
+    canvas.setStrokeColor(colors.white); canvas.setLineCap(1); canvas.setLineJoin(1)
+    canvas.setLineWidth(1.8 * k); canvas.circle(px(10.6), py(10.6), 5.6 * k, stroke=1, fill=0)
+    canvas.setLineWidth(2.2 * k); canvas.line(px(14.7), py(14.7), px(18.6), py(18.6))
+    canvas.setLineWidth(1.5 * k)
+    pts = [(7.6, 12.4), (9.6, 10.3), (11.1, 11.5), (13.5, 8.7)]
+    path = canvas.beginPath(); path.moveTo(px(pts[0][0]), py(pts[0][1]))
+    for u, v in pts[1:]:
+        path.lineTo(px(u), py(v))
+    canvas.drawPath(path, stroke=1, fill=0)
+
+
+def _header(canvas, doc, title: str):
+    canvas.saveState()
+    top = LETTER[1] - 0.42 * inch
+    _logo(canvas, 0.6 * inch, top - 14, 14)
+    canvas.setFont("Helvetica-Bold", 10.5); canvas.setFillColor(NAVY)
+    canvas.drawString(0.6 * inch + 19, top - 10.5, "Capital")
+    w = canvas.stringWidth("Capital", "Helvetica-Bold", 10.5)
+    canvas.setFillColor(EMERALD); canvas.drawString(0.6 * inch + 19 + w, top - 10.5, "Lens")
+    canvas.setFont("Helvetica", 7.5); canvas.setFillColor(GREY)
+    canvas.drawRightString(LETTER[0] - 0.6 * inch, top - 10, title)
+    canvas.setStrokeColor(EMERALD); canvas.setLineWidth(0.8)
+    canvas.line(0.6 * inch, top - 20, LETTER[0] - 0.6 * inch, top - 20)
+    canvas.restoreState()
+
+
 def _footer(canvas, doc, demo: bool):
     canvas.saveState()
     canvas.setFont("Helvetica", 7); canvas.setFillColor(GREY)
@@ -159,7 +193,8 @@ def render_pdf(d: dict) -> bytes:
     res = d["dcf"]; a = d["dcf_assumptions"]
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=LETTER, leftMargin=0.6 * inch, rightMargin=0.6 * inch,
-                            topMargin=0.6 * inch, bottomMargin=0.7 * inch, title=f"CapitalLens - {prof['name']}")
+                            topMargin=0.85 * inch, bottomMargin=0.7 * inch, title=f"CapitalLens - {prof['name']}",
+                            author="CapitalLens")
     s: list = []
     s.append(Paragraph(f"{prof['name']} ({prof['ticker']})", H1))
     s.append(Paragraph(f"{prof['sector']} | {prof['industry']} | Report generated {d['generated_at']}", SMALL))
@@ -317,5 +352,10 @@ def render_pdf(d: dict) -> bytes:
     s.append(Paragraph("DCF: unlevered FCF = EBIT x (1 - t) + D&amp;A - CapEx - change in NWC, discounted at WACC; "
                        "terminal value by Gordon growth or EV/EBITDA exit multiple. WACC from CAPM. Comps exclude negative and "
                        ">100x multiples. Portfolio returns are time-weighted; dividends accumulate as cash; splits adjust share counts.", SMALL))
-    doc.build(s, onFirstPage=lambda c, dd: _footer(c, dd, d["is_demo"]), onLaterPages=lambda c, dd: _footer(c, dd, d["is_demo"]))
+    run_head = f"Equity research report  |  {prof['ticker']}  |  {d['generated_at'][:10]}"
+
+    def _page(c, dd):
+        _header(c, dd, run_head)
+        _footer(c, dd, d["is_demo"])
+    doc.build(s, onFirstPage=_page, onLaterPages=_page)
     return buf.getvalue()

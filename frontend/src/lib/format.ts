@@ -20,7 +20,9 @@ export const fin = (x: Num | undefined, d = 0) => (isNum(x) ? (x < 0 ? `(${num(-
 export const compact = (x: Num | undefined) => (isNum(x) ? Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(x) : "—");
 export const tone = (x: Num | undefined) => (!isNum(x) ? "text-muted" : x > 0 ? "text-pos" : x < 0 ? "text-neg" : "text-fg");
 export const label = (k: string) => {
-  const special: Record<string, string> = { roe: "ROE", roa: "ROA", roic: "ROIC", ebitda: "EBITDA", eps_diluted: "Diluted EPS ($)", ppe_net: "PP&E, net", selling_general_admin: "SG&A", research_development: "R&D", da: "D&A", nopat: "NOPAT", ufcf: "Unlevered FCF" };
+  const special: Record<string, string> = { roe: "ROE", roa: "ROA", roic: "ROIC", ebitda: "EBITDA", eps_diluted: "Diluted EPS ($)", ppe_net: "PP&E, net", selling_general_admin: "SG&A", research_development: "R&D", da: "D&A", nopat: "NOPAT", ufcf: "Unlevered FCF",
+    depreciation_amortization: "Depreciation & amortization", pretax_income: "Pre-tax income", shares_diluted: "Diluted shares (m)",
+    capital_expenditures: "Capital expenditures", change_in_working_capital: "Change in working capital", stock_based_compensation: "Stock-based compensation" };
   return special[k] ?? k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 };
 

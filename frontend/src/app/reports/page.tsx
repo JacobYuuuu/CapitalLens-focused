@@ -53,7 +53,7 @@ export default function ReportsPage() {
     finally { setBusy(null); }
   };
 
-  const label = "mb-1.5 text-[10.5px] font-medium uppercase tracking-[0.05em] text-muted";
+  const label = "mb-1.5 text-[11px] font-medium uppercase tracking-[0.05em] text-muted";
   return (
     <>
       <PageHeader title="Report generator" description="Export an equity research report as PDF, or a formula-driven Excel workbook. Every figure is computed from the same data and models as the app; nothing is typed in by hand." />
@@ -102,7 +102,7 @@ export default function ReportsPage() {
               <li key={t} className="flex items-start gap-3 px-3 py-2">
                 <span className="num w-4 shrink-0 pt-px text-[11px] text-faint">{String(i + 1).padStart(2, "0")}</span>
                 <span className="min-w-0 flex-1"><span className="font-medium text-fg">{t}</span><span className="block text-[11.5px] text-muted">{d}</span></span>
-                {f !== "both" && <span className="shrink-0 text-[10.5px] uppercase tracking-[0.05em] text-faint">{f} only</span>}
+                {f !== "both" && <span className="shrink-0 text-[11px] uppercase tracking-[0.05em] text-faint">{f} only</span>}
               </li>
             ))}
           </ol>

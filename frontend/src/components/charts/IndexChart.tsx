@@ -56,10 +56,10 @@ export function IndexChart({ indices, height = 330 }: { indices: Quote[]; height
             const off = hidden.includes(q.ticker);
             return (
               <button key={q.ticker} onClick={() => toggle(q.ticker)} aria-pressed={!off}
-                title={q.name} className={`flex items-center gap-1.5 rounded-[5px] border px-2 py-[3px] text-left transition-colors ${off ? "border-line opacity-45 hover:opacity-80" : "border-line hover:border-line-strong"}`}>
-                <span className="h-2 w-2 rounded-[2px]" style={{ background: SERIES[i] }} />
-                <span className="num text-[11.5px] font-medium text-fg-2">{q.ticker}</span>
-                <Delta value={last[q.ticker]} arrow={false} className="text-[11px]" />
+                title={`${q.name} · click to ${off ? "show" : "hide"}`} className={`flex items-center gap-1.5 rounded-[5px] border px-2 py-1 text-left ${off ? "border-dashed border-line opacity-50 hover:opacity-80" : "border-line bg-panel hover:border-line-strong"}`}>
+                <span className="h-[3px] w-3.5 rounded-full" style={{ background: off ? "var(--faint)" : SERIES[i] }} />
+                <span className="num text-[12px] font-medium text-fg-2">{q.ticker}</span>
+                <Delta value={last[q.ticker]} arrow={false} className="text-[11.5px]" />
               </button>
             );
           })}
@@ -92,7 +92,7 @@ export function IndexChart({ indices, height = 330 }: { indices: Quote[]; height
           </LineChart>
         </ResponsiveContainer>
       )}
-      <div className="mt-1 flex justify-between text-[10.5px] text-faint">
+      <div className="mt-1 flex justify-between text-[11px] text-faint">
         <span>Price return rebased to 0% at the start of the period · daily closes</span>
         <span className="num">{data.length ? `${data[0].date} → ${data[data.length - 1].date}` : ""}</span>
       </div>

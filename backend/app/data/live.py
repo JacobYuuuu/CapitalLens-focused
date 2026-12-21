@@ -11,6 +11,7 @@ retry with backoff on HTTP 429/5xx.
 from __future__ import annotations
 
 import datetime as dt
+import re
 import logging
 import threading
 import time
@@ -87,10 +88,32 @@ def _sec_headers() -> dict:
     return {"User-Agent": get_settings().sec_user_agent, "Accept-Encoding": "gzip, deflate"}
 
 
+_KEEP_UPPER = {"AT&T", "IBM", "AMD", "UPS", "CSX", "3M", "PG&E", "HP", "ADR", "LLC", "LP", "PLC", "NV", "SA", "AG", "SE", "II", "III", "US", "USA"}
+_SUFFIX = {"CORP": "Corp.", "INC": "Inc.", "CO": "Co.", "LTD": "Ltd.", "COM": ".com"}
+
+
+def display_name(name: str) -> str:
+    """EDGAR stores many registrant names in capitals ("MICROSOFT CORP"); show them in title case
+    ("Microsoft Corp.") without touching names that already have mixed case or known acronyms."""
+    if not name or not name.isupper():
+        return name
+    name = re.sub(r"\s*/[A-Z]{2,4}/?\s*$", "", name)  # EDGAR state/"new" qualifiers, e.g. "/NEW", "/DE/"
+    words = []
+    for w in name.replace("/", " ").split():
+        core = w.rstrip(".,")
+        if core in _KEEP_UPPER or (len(core) <= 3 and not any(ch in "AEIOU" for ch in core)):
+            words.append(core)
+        elif core in _SUFFIX:
+            words.append(_SUFFIX[core])
+        else:
+            words.append("-".join(p[:1] + p[1:].lower() for p in core.split("-")))
+    return " ".join(words).replace(" .com", ".com")
+
+
 def sec_ticker_map() -> dict[str, dict]:
     data, _ = _http_get_json(f"{get_settings().sec_www_url}/files/company_tickers.json", bucket=SEC_BUCKET,
                              headers=_sec_headers(), cache_key="sec:tickers", ttl=86400)
-    return {v["ticker"].upper(): {"cik": int(v["cik_str"]), "name": v["title"]} for v in data.values()}
+    return {v["ticker"].upper(): {"cik": int(v["cik_str"]), "name": display_name(v["title"])} for v in data.values()}
 
 
 def sec_search(query: str, limit: int = 10) -> list[dict]:
@@ -273,7 +296,8 @@ def sec_financials(ticker: str, years: int = 5) -> tuple[dict, dict]:
              "operating_income = pre-tax income + interest expense - other non-operating income (filer does not tag OperatingIncomeLoss)")
         inc["ebitda"] = [None if inc["operating_income"][i] is None else inc["operating_income"][i] + (cf["depreciation_amortization"][i] or 0) for i in range(n)]
     if inc["operating_income"][-1] is None:
-        raise DataUnavailable(f"{t} does not report OperatingIncomeLoss in XBRL (common for banks/insurers); "
+        raise DataUnavailable(f"{t} does not tag operating income in its SEC XBRL data and it could not be rebuilt "
+                              "from pre-tax income and interest (common for banks and insurers); "
                               "the valuation tools require operating income.")
 
     shares_out = None
@@ -297,7 +321,7 @@ def sec_financials(ticker: str, years: int = 5) -> tuple[dict, dict]:
         "is_demo": False,
     }
     prof = {
-        "ticker": t, "name": subs.get("name", m["name"]), "sector": subs.get("sicDescription") or "Unknown",
+        "ticker": t, "name": display_name(subs.get("name") or m["name"]), "sector": subs.get("sicDescription") or "Unknown",
         "industry": subs.get("sicDescription") or "Unknown", "description": f"SIC {subs.get('sic', '')}: {subs.get('sicDescription', '')}",
         "exchange": ", ".join(subs.get("exchanges", []) or []), "currency": "USD", "shares_outstanding": shares_out,
         "default_peers": [], "is_demo": False, "cik": cik,

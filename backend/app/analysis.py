@@ -7,6 +7,7 @@ import pandas as pd
 
 from .config import get_settings
 from .data import demo, service
+from .data.live import DataUnavailable
 from .finance import comps, dcf, montecarlo, portfolio
 from .finance.ratios import compute_ratios, total_debt, valuation_multiples
 from .finance.wacc import WaccInputs, compute_wacc
@@ -79,8 +80,21 @@ def comps_for(ticker: str, peers: list[str] | None = None) -> dict:
         p = service.profile(t)
         f = service.financials(t)
         return comps.company_snapshot(t, p["name"], f, service.current_price(t), f["shares_outstanding"])
-    out = comps.run_comps(snap(ticker), [snap(p) for p in peers])
+    target = snap(ticker)
+    # A peer whose data cannot be used (missing filings, unknown ticker) is left out with a reason,
+    # rather than failing the whole analysis; at least one usable peer is still required.
+    snaps, skipped = [], []
+    for p in peers:
+        try:
+            snaps.append(snap(p))
+        except DataUnavailable as e:
+            skipped.append({"ticker": p, "reason": str(e)})
+    if peers and not snaps:
+        raise DataUnavailable("None of the selected peers has usable data: "
+                              + "; ".join(f"{s['ticker']}: {s['reason']}" for s in skipped))
+    out = comps.run_comps(target, snaps)
     out["is_demo"] = prof["is_demo"]
+    out["skipped"] = skipped
     return out
 
 

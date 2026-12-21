@@ -9,8 +9,9 @@ import { Heatmap } from "@/components/charts/Heatmap";
 import { IndexChart } from "@/components/charts/IndexChart";
 import { PriceChart } from "@/components/charts/PriceChart";
 import { perfColor, SERIES, Sparkline, TipCard, useMounted } from "@/components/charts/common";
+import { CompanyLogo } from "@/components/CompanyLogo";
 import { TickerPicker } from "@/components/TickerPicker";
-import { Card, DataTable, Delta, ErrorState, Loading, Segmented, SourceTag, Stat, StatGrid, type Column } from "@/components/ui";
+import { Card, DataTable, Delta, ErrorState, Loading, PageHeader, Segmented, SourceTag, Stat, StatGrid, type Column } from "@/components/ui";
 import { useLiveApi, useWorkspace } from "@/components/Workspace";
 import type { Bar as PriceBar, Quote, SavedPortfolio, Snapshot, Source } from "@/lib/api";
 import { millions, mult, num, pct, signedPct, usd } from "@/lib/format";
@@ -42,14 +43,14 @@ function KpiStrip({ indices, stocks, sectors, port }: { indices?: Quote[]; stock
   const dash = <span className="text-faint">—</span>;
   return (
     <StatGrid className="grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
-      <Stat label={bm ? `${bm.ticker}${bm.is_demo ? " index" : " · last"}` : "Benchmark"} value={bm ? num(bm.price, 2) : dash} sub={bm ? <Delta value={bm.change_pct} /> : undefined} hint={bm ? `${bm.name}, ${bm.quote_time ? "latest intraday quote" : "last close"}` : undefined} />
-      <Stat label={bm ? `${bm.ticker} YTD` : "YTD"} value={bm ? <Delta value={bm.return_ytd} arrow={false} digits={1} /> : dash}
+      <Stat size="lg" label={bm ? `${bm.ticker}${bm.is_demo ? " index" : " · last"}` : "Benchmark"} value={bm ? num(bm.price, 2) : dash} sub={bm ? <Delta value={bm.change_pct} /> : undefined} hint={bm ? `${bm.name}, ${bm.quote_time ? "latest intraday quote" : "last close"}` : undefined} />
+      <Stat size="lg" label={bm ? `${bm.ticker} YTD` : "YTD"} value={bm ? <Delta value={bm.return_ytd} arrow={false} digits={1} /> : dash}
         sub={bm ? <>1Y <Delta value={bm.return_1y} arrow={false} digits={1} /></> : undefined} />
-      <Stat label="Breadth (coverage)" value={stocks ? <><span className="text-pos">{adv}</span><span className="px-1 text-faint">/</span><span className="text-neg">{dec}</span></> : dash}
+      <Stat size="lg" label="Breadth (coverage)" value={stocks ? <><span className="text-pos">{adv}</span><span className="px-1 text-faint">/</span><span className="text-neg">{dec}</span></> : dash}
         sub={stocks ? `advancers / decliners of ${stocks.length}` : undefined} />
-      <Stat label="Median P/E · EV/EBITDA" value={pes.length ? `${mult(median(pes))} · ${mult(median(evs))}` : dash} sub="coverage universe, trailing FY" hint="Excludes negative and >100x multiples" />
-      <Stat label="Leading sector (1M)" value={best ? <Delta value={best["1M"] as number} arrow={false} digits={1} /> : dash} sub={best ? String(best.sector) : undefined} />
-      <Stat label={port.analysis?.is_demo ? "Model portfolio · demo" : "Model portfolio"} value={s ? usd(s.total_value as number, 0) : port.loading ? <span className="skeleton inline-block h-4 w-24 rounded-sm" /> : dash}
+      <Stat size="lg" label="Median P/E · EV/EBITDA" value={pes.length ? `${mult(median(pes))} · ${mult(median(evs))}` : dash} sub="coverage universe, trailing FY" hint="Excludes negative and >100x multiples" />
+      <Stat size="lg" label="Leading sector (1M)" value={best ? <Delta value={best["1M"] as number} arrow={false} digits={1} /> : dash} sub={best ? String(best.sector) : undefined} />
+      <Stat size="lg" label={port.analysis?.is_demo ? "Model portfolio · demo" : "Model portfolio"} value={s ? usd(s.total_value as number, 0) : port.loading ? <span className="skeleton inline-block h-4 w-24 rounded-sm" /> : dash}
         sub={s ? <>Total return <Delta value={s.total_return as number} arrow={false} digits={1} /></> : undefined} />
     </StatGrid>
   );
@@ -70,7 +71,7 @@ function MarketPanel({ indices }: { indices?: Quote[] }) {
         : px.error ? <ErrorState message={px.error} onRetry={px.reload} /> : !px.data ? <Loading rows={8} /> : (
           <>
             <PriceChart rows={px.data.rows} ticker={ticker} height={262} />
-            {px.data.splits?.length ? <p className="mt-1 text-[10.5px] text-faint">Split: {px.data.splits.map((s) => `${s.ratio}-for-1 on ${s.date}`).join(", ")} (history adjusted)</p> : null}
+            {px.data.splits?.length ? <p className="mt-1 text-[11px] text-faint">Split: {px.data.splits.map((s) => `${s.ratio}-for-1 on ${s.date}`).join(", ")} (history adjusted)</p> : null}
           </>
         )}
     </Card>
@@ -86,16 +87,18 @@ function WatchRow({ t, s, start, active, onOpen, onRemove }: { t: string; s?: Sn
   const px = useLiveApi<{ rows: PriceBar[] }>(start ? `/prices/${t}?start=${start}` : null);
   const spark = useMemo(() => (px.data?.rows ?? []).filter((_, i, a) => i % 2 === 0 || i === a.length - 1).map((r) => r.close), [px.data]);
   return (
-    <li className={clsx("group grid cursor-pointer grid-cols-[1fr_76px_auto] items-center gap-2 border-b border-line px-3 py-[7px] transition-colors last:border-b-0 hover:bg-row-hover", active && "bg-accent-soft")}
+    <li className={clsx("group relative grid cursor-pointer grid-cols-[22px_1fr_76px_auto] items-center gap-2.5 border-b border-line px-3.5 py-2 last:border-b-0 hover:bg-row-hover", active && "bg-accent-soft")}
       onClick={onOpen}>
+      {active && <span className="absolute inset-y-0 left-0 w-[2px] bg-accent" />}
+      <CompanyLogo ticker={t} size={22} />
       <div className="min-w-0">
-        <div className="num text-[12.5px] font-semibold text-fg">{t}</div>
-        <div className="truncate text-[11px] text-muted">{s?.name ?? (px.error ? "Unavailable" : "…")}</div>
+        <div className="num text-[13px] font-semibold leading-tight text-fg">{t}</div>
+        <div className="truncate text-[11.5px] text-muted">{s?.name ?? (px.error ? "Unavailable" : "…")}</div>
       </div>
       <Sparkline values={spark} width={76} height={26} area />
       <div className="relative w-[78px] text-right">
-        <div className="num text-[12.5px] text-fg">{s ? usd(s.price) : "—"}</div>
-        <Delta value={s?.change_pct} className="justify-end text-[11px]" />
+        <div className="num text-[13px] text-fg">{s ? usd(s.price) : "—"}</div>
+        <Delta value={s?.change_pct} className="justify-end text-[11.5px]" />
         <button aria-label={`Remove ${t} from watchlist`} onClick={(e) => { e.stopPropagation(); onRemove(); }}
           className="absolute -right-1.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-[4px] bg-panel-3 text-muted opacity-0 transition-opacity hover:text-neg focus:opacity-100 group-hover:opacity-100">
           <X size={12} />
@@ -131,9 +134,9 @@ function SectorHeatmap({ data }: { data?: { sectors: SectorRow[]; source: Source
     <Card title="Sector performance" subtitle={<SourceTag source={data.source} period={`as of ${data.as_of}`} />}
       actions={<Segmented ariaLabel="Sort sectors by" value={sortBy} onChange={setSortBy} options={PERIODS.map((p) => ({ value: p, label: p }))} />}>
       <Heatmap rowHeader="Sector" rowLabels={rows.map((r) => String(r.sector))} colLabels={PERIODS}
-        values={rows.map((r) => PERIODS.map((p) => r[p] as number))} color={perfColor} monoRows={false}
+        values={rows.map((r) => PERIODS.map((p) => r[p] as number))} color={perfColor} monoRows={false} scale="column"
         format={(v) => (v === null ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}`)} />
-      <p className="mt-1.5 text-[10.5px] text-faint">Equal-weighted price return of each sector&apos;s constituents, %. Sorted by {sortBy}.</p>
+      <p className="mt-2 text-[11px] text-faint">Equal-weighted price return of each sector&apos;s constituents, %. Colour intensity is scaled within each period, so 1D and 1Y moves are comparable at a glance. Sorted by {sortBy}.</p>
     </Card>
   );
 }
@@ -166,12 +169,12 @@ function Allocation({ port }: { port: ReturnType<typeof usePortfolio> }) {
               </ResponsiveContainer>
             )}
             <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
-              <div><div className="num text-[13px] font-semibold text-fg">{usd(a.summary.total_value as number, 0)}</div><div className="text-[10px] text-muted">{a.positions.length} positions</div></div>
+              <div><div className="num text-[14px] font-semibold text-fg">{usd(a.summary.total_value as number, 0)}</div><div className="text-[11px] text-muted">{a.positions.length} positions</div></div>
             </div>
           </div>
           <ul className="space-y-1.5">
             {rows.map((r, i) => (
-              <li key={r.name} className="grid grid-cols-[10px_1fr_auto] items-center gap-2 text-[12px]">
+              <li key={r.name} className="grid grid-cols-[10px_1fr_auto] items-center gap-2 text-[12.5px]">
                 <span className="h-2 w-2 rounded-[2px]" style={{ background: r.name === "Other" ? "var(--faint)" : SERIES[i] }} />
                 <span className="truncate text-fg-2">{r.name}</span>
                 <span className="num text-fg">{pct(r.w)}</span>
@@ -210,10 +213,10 @@ function RecentResearch({ stocks }: { stocks?: Snapshot[] }) {
           <tbody>
             {rows.map(({ t, s, v }) => (
               <tr key={t} className="cursor-pointer" onClick={() => open(t, "/research")}>
-                <td><div className="num font-semibold text-fg">{t}</div><div className="max-w-[140px] truncate text-[11px] text-muted">{s?.name ?? "—"}</div></td>
+                <td><div className="flex items-center gap-2.5"><CompanyLogo ticker={t} size={20} /><div className="min-w-0"><div className="num font-semibold leading-tight text-fg">{t}</div><div className="max-w-[140px] truncate text-[11.5px] text-muted">{s?.name ?? "—"}</div></div></div></td>
                 <td className="text-right">{s ? usd(s.price) : "—"}</td>
                 <td className="text-right">{v ? <span title={`WACC ${pct(v.wacc, 2)} · ${v.at.slice(0, 16).replace("T", " ")}`}>{usd(v.value)}</span> : (
-                  <button onClick={(e) => { e.stopPropagation(); open(t, "/dcf"); }} className="font-sans text-[11.5px] text-accent hover:underline">Run DCF</button>
+                  <button onClick={(e) => { e.stopPropagation(); open(t, "/dcf"); }} className="font-sans text-[12px] font-medium text-accent hover:underline">Run DCF</button>
                 )}</td>
                 <td className="text-right">{v && s ? <span className={v.value >= s.price ? "text-fg" : "text-muted"}>{signedPct(v.value / s.price - 1)}</span> : <span className="text-faint">—</span>}</td>
                 <td className="w-8 pr-2 text-right"><ArrowUpRight size={13} className="inline text-faint" /></td>
@@ -230,7 +233,7 @@ function Screener({ stocks, error, reload }: { stocks?: Snapshot[]; error: strin
   const { setTicker, ticker, watchlist, setWatchlist } = useWorkspace();
   const router = useRouter();
   const cols: Column<Snapshot>[] = [
-    { key: "ticker", label: "Company", sort: (s) => s.ticker, render: (s) => <div className="flex items-center gap-2"><span className="num w-11 font-semibold text-fg">{s.ticker}</span><span className="max-w-[180px] truncate text-fg-2">{s.name}</span></div> },
+    { key: "ticker", label: "Company", sort: (s) => s.ticker, render: (s) => <div className="flex items-center gap-2.5"><CompanyLogo ticker={s.ticker} size={18} /><span className="num w-12 font-semibold text-fg">{s.ticker}</span><span className="max-w-[180px] truncate text-fg-2">{s.name}</span></div> },
     { key: "sector", label: "Sector", sort: (s) => s.sector, render: (s) => <span className="text-muted">{s.sector}</span>, className: "hidden xl:table-cell" },
     { key: "price", label: "Price", align: "right", sort: (s) => s.price, render: (s) => usd(s.price) },
     { key: "chg", label: "1D", align: "right", sort: (s) => s.change_pct, render: (s) => <Delta value={s.change_pct} arrow={false} className="justify-end" /> },
@@ -262,8 +265,11 @@ export default function Dashboard() {
   const ov = useLiveApi<Snapshot[]>("/market/overview");
   const sec = useLiveApi<{ sectors: SectorRow[]; source: Source; as_of: string }>("/market/sectors");
   const port = usePortfolio();
+  const bm = idx.data?.[0];
   return (
     <div className="space-y-3">
+      <PageHeader title="Market Overview"
+        meta={bm ? <span className="text-[12px] text-muted">{bm.is_demo ? "Demonstration market" : "US equities"} · prices as of <span className="num text-fg-2">{bm.as_of}</span></span> : null} />
       {idx.error && <ErrorState message={idx.error} onRetry={idx.reload} />}
       <KpiStrip indices={idx.data ?? undefined} stocks={ov.data ?? undefined} sectors={sec.data?.sectors} port={port} />
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">

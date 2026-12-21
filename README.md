@@ -246,7 +246,7 @@ The blended value is the median of the five median-multiple implied prices.
 
 | Mode | Fundamentals | Prices | Benchmark | Label in the UI |
 |---|---|---|---|---|
-| **Demo** (default) | Seeded three-statement generator (`data/demo.py`) | Seeded factor model: market + sector + Student-t idiosyncratic shocks | *Demo Composite 500* | Amber **DEMO DATA** badge with "as of 2026-12-18" |
+| **Demo** (default without keys) | Seeded three-statement generator (`data/demo.py`) | Seeded factor model: market + sector + Student-t idiosyncratic shocks | *Demo Composite 500* | Amber **DEMO DATA** badge with "as of 2026-12-18" |
 | **Live** | **SEC EDGAR** XBRL *companyfacts* (10-K, fiscal-year facts, latest filing wins) | **Tiingo** end-of-day history (adjusted for splits, dividends listed), with the latest **Tiingo IEX** intraday quote laid over the last bar | SPY as an S&P 500 proxy, with SPDR sector ETFs | **LIVE** badge, filing accession numbers, XBRL tags used, retrieval timestamp; header shows market open/closed and the time of the last quote refresh |
 
 About the demo universe:
@@ -263,6 +263,8 @@ Live mode only uses **legitimate, documented, free** access:
   - End-of-day history is downloaded at most every `LIVE_HISTORY_TTL_SECONDS` (default 12 hours) per ticker.
 - All HTTP responses are cached in the database (`api_cache`) and retried with exponential backoff on 429 and 5xx responses. If a provider is down or rate-limited, the last good copy is served instead of an error.
 - In the browser, dashboard, research and chart data refresh themselves on the same interval while the market is open and the tab is visible. The numbers change in place, without loading states.
+- **Company logos** for about 60 well-known US issuers are each company's own site icon, loaded by the browser from Google's public favicon service (`frontend/src/components/CompanyLogo.tsx` lists them). Every other ticker, including all demo companies and ETFs, shows a neutral two-letter monogram, so no logo is ever guessed. No user data is sent; the request contains only the company's domain.
+- **Company names** from EDGAR that are stored in capitals ("MICROSOFT CORP") are shown in title case ("Microsoft Corp."); names that already use mixed case are left as filed.
 
 ### Turning live mode on
 

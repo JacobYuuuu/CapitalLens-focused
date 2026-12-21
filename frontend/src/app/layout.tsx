@@ -12,8 +12,8 @@ export const metadata: Metadata = {
   description: "Equity research, DCF valuation, comparable companies, portfolio risk and Monte Carlo simulation.",
 };
 
-// Applied before paint to avoid a light/dark flash. Dark is the default.
-const themeScript = `try{var t=localStorage.getItem('cl.theme');if(t!=='light')document.documentElement.classList.add('dark')}catch(e){document.documentElement.classList.add('dark')}`;
+// Applied before paint to avoid a light/dark flash. Light is the default; dark only when the user chose it.
+const themeScript = `try{if(localStorage.getItem('cl.theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

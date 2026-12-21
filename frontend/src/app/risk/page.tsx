@@ -73,11 +73,11 @@ export default function RiskPage() {
       <div className="grid gap-3 xl:grid-cols-[320px_minmax(0,1fr)]">
         <Card title="Simulation assumptions" subtitle="Results re-run automatically" className="self-start xl:sticky xl:top-[100px]">
           <div className="space-y-3 text-[12px]">
-            <div><div className="mb-1 text-[10.5px] font-medium uppercase tracking-[0.05em] text-muted">Return model</div>
+            <div><div className="mb-1 text-[11px] font-medium uppercase tracking-[0.05em] text-muted">Return model</div>
               <Segmented ariaLabel="Method" value={method} onChange={setMethod} options={[{ value: "normal", label: "Normal" }, { value: "student_t", label: "Student-t" }, { value: "bootstrap", label: "Bootstrap" }]} />
               <p className="mt-1.5 text-[11px] leading-snug text-muted">{method === "normal" ? "Multivariate normal log-returns (Cholesky of historical covariance)." : method === "student_t" ? "Fat-tailed multivariate t (ν = 5), same covariance as history." : "Resamples actual historical days, keeping empirical skew and fat tails."}</p>
             </div>
-            <div><div className="mb-1 text-[10.5px] font-medium uppercase tracking-[0.05em] text-muted">Time horizon</div>
+            <div><div className="mb-1 text-[11px] font-medium uppercase tracking-[0.05em] text-muted">Time horizon</div>
               <Segmented ariaLabel="Horizon" value={String(horizon)} onChange={(v) => setHorizon(Number(v))} options={HORIZONS.map((h) => ({ value: h.value, label: h.label }))} />
               <div className="mt-1.5 grid grid-cols-[1fr_96px] items-center gap-2"><span className="text-fg-2">Custom (trading days)</span><NumInput ariaLabel="Horizon days" value={horizon} min={1} onChange={(v) => setHorizon(Math.max(1, Math.min(2520, Math.round(v))))} /></div>
             </div>
@@ -93,7 +93,7 @@ export default function RiskPage() {
             )}
             {mc && (
               <div className="space-y-1 rounded-[5px] border border-line bg-panel-2 px-2.5 py-2 text-[11.5px]">
-                <div className="mb-1 text-[10.5px] font-medium uppercase tracking-[0.05em] text-muted">Calibration</div>
+                <div className="mb-1 text-[11px] font-medium uppercase tracking-[0.05em] text-muted">Calibration</div>
                 <div className="flex justify-between"><span className="text-muted">Historical return (ann.)</span><span className="num">{pct(mc.assumptions.historical_annual_return)}</span></div>
                 <div className="flex justify-between"><span className="text-muted">Historical volatility (ann.)</span><span className="num">{pct(mc.assumptions.historical_annual_volatility)}</span></div>
                 <div className="flex justify-between"><span className="text-muted">Simulated return / vol</span><span className="num">{pct(mc.assumptions.simulated_annual_return)} / {pct(mc.assumptions.simulated_annual_volatility)}</span></div>
