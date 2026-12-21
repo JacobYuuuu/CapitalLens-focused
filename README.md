@@ -19,12 +19,13 @@ Built with Next.js + TypeScript on the front end and Python (FastAPI, NumPy, pan
 5. [Financial methodology](#financial-methodology)
 6. [Data sources and labelling](#data-sources-and-labelling)
 7. [AI research assistant: grounding design](#ai-research-assistant-grounding-design)
-8. [Testing](#testing)
-9. [Configuration](#configuration)
-10. [Deployment](#deployment)
-11. [Project structure](#project-structure)
-12. [Roadmap](#roadmap)
-13. [Limitations](#limitations)
+8. [Saved work, accounts and the public demo](#saved-work-accounts-and-the-public-demo)
+9. [Testing](#testing)
+10. [Configuration](#configuration)
+11. [Deployment](#deployment)
+12. [Project structure](#project-structure)
+13. [Roadmap](#roadmap)
+14. [Limitations](#limitations)
 
 ---
 
@@ -32,7 +33,7 @@ Built with Next.js + TypeScript on the front end and Python (FastAPI, NumPy, pan
 
 | Module | Highlights |
 |---|---|
-| **Market dashboard** | Index cards with 6-month sparklines, an interactive candlestick chart with volume and 50/200-day SMAs (1M to MAX; weekly bars past 300 sessions), sector performance across 1D, 1M, 3M, YTD and 1Y, a persistent watchlist, and a sortable valuation table. |
+| **Market dashboard** | Index cards with 6-month sparklines, an interactive candlestick chart with volume and 50/200-day SMAs (1M to MAX; weekly bars past 300 sessions), sector performance across 1D, 1M, 3M, YTD and 1Y, named watchlists saved on the server, alerts, recent research and a sortable valuation table. *Customize* shows, hides, reorders and resizes the panels, and the layout is remembered. |
 | **Stock screener** | 29 metrics across valuation, growth, profitability, returns, balance sheet, risk and momentum for the coverage universe. Value, growth, quality, momentum and dividend presets; sector and threshold filters; saved strategies; choose and sort columns; CSV and Excel export; one click to research or DCF. A company with a missing metric fails that filter and is counted, never treated as zero. |
 | **Macro dashboard** | Fed funds (with the FOMC target range), CPI and core CPI inflation, unemployment, 2Y and 10Y Treasury yields, the 10Y–2Y spread and the full yield curve (today, 1 month and 1 year ago), from the Treasury, NY Fed and BLS with no key. A free FRED key adds real GDP growth, consumer sentiment, IG and high-yield credit spreads, WTI and Brent crude, recession dates and release calendars. Every chart has 1Y–Max periods, NBER recession shading, hover values and a link to the source series. |
 | **Strategy backtester** | Buy-and-hold, equal weight, market-cap weight, moving-average crossover, 12-1 momentum, value, growth, dividend and custom-screen strategies. Configurable universe, benchmark, dates, capital, rebalancing, transaction costs, position limit, cash holding and cash yield. Outputs an equity curve with drawdown, a monthly-returns heatmap, annual returns, rolling 1-year return/volatility/Sharpe/beta, a transaction log, turnover and costs, plus the full risk set (Sharpe, Sortino, beta, alpha, tracking error, information ratio, max drawdown). Signals use point-in-time 10-K data and trade at the next close. |
@@ -51,6 +52,11 @@ Built with Next.js + TypeScript on the front end and Python (FastAPI, NumPy, pan
 | **LBO model** | Sources and uses, up to four debt tranches with mandatory amortization and a cash sweep, a revolver for shortfalls, sponsor equity, exit equity, IRR and MOIC, a value-creation bridge, entry × exit multiple sensitivity grids for IRR and MOIC, and the maximum entry multiple that still earns the target IRR (the "LBO floor"). Validation checks and warnings for leverage, coverage and revolver use. |
 | **M&A model** | Purchase price and premium, cash/stock mix, acquirer cash and new debt, advisory and financing fees, synergies with a phase-in and integration costs, a simplified purchase price allocation (intangibles and goodwill), adjusted and reported pro forma EPS with accretion/dilution and break-even synergies, contribution vs ownership, pro forma leverage, and premium × stock-mix and synergy × premium sensitivities. |
 | **FP&A workspace** | Budget vs actual for the month, quarter or year to date with favorable/unfavorable and material flags, an operating profit variance waterfall, department spending and headcount, monthly KPI tracking, rolling forecasts (run-rate, trend, budget × attainment, budget) with an out-of-sample accuracy check, a driver-based plan (customers × revenue per customer, headcount × cost per FTE) with upside/downside scenarios, CSV/Excel uploads with row-level validation, and Excel/PDF monthly management reports. Ships with a fictional demo company. |
+| **Company comparison** | Two to five companies side by side: rebased price performance (6M to 5Y, log scale optional) against each one's benchmark, five-year history of any statement line or ratio, and a metrics table with the best value in each row marked and the group median. Links straight to research and DCF. |
+| **Saved models and revision history** | DCF, three-statement, LBO and M&A models can be saved by name. Each save is a version with the headline result (value per share, IRR, accretion) and a list of exactly which inputs changed; any version can be opened or restored, which adds a new version rather than rewriting history. |
+| **Alerts** | Price above/below, daily move, P/E above/below and DCF upside/downside alerts, the last measured against the default DCF or one of your saved DCF models. Checked on the server with each quote refresh; an alert fires once when its condition becomes true and re-arms only after it clears. Fired alerts appear in the header bell and on the dashboard. |
+| **Glossary, shortcuts and onboarding** | 81 terms with the formula exactly as the code computes it, searchable and linkable. Keyboard shortcuts (`⌘K` or `/` to search, `g` then a letter to open a page, `[` to collapse the sidebar, `?` for the list). A seven-step guided tour on first visit, which can be replayed from the sidebar. |
+| **Accounts and public demo** | Optional, off by default. With `AUTH_ENABLED` every visitor gets a private workspace and can create an account to keep it; `PUBLIC_DEMO` runs a safe public showcase on demonstration data with per-visitor sandboxes and a reset button. See [Saved work, accounts and the public demo](#saved-work-accounts-and-the-public-demo). |
 | **Reports** | A PDF report (ReportLab + matplotlib) and an Excel workbook whose DCF sheet uses **live Excel formulas** (blue inputs, black formulas). A test checks that its result matches the Python engine. |
 
 | | |
@@ -119,6 +125,10 @@ Everything below works straight after start-up, using the demo universe as of **
 18. **LBO Model**: on NVTK, raise the exit multiple and watch IRR and the value-creation bridge move; the grids show IRR and MOIC for every entry and exit multiple, and the notice gives the highest price a sponsor could pay for a 20% IRR.
 19. **M&A Model**: NVTK buying ACLD at a 30% premium is heavily dilutive because ACLD's offer P/E (57.5x) is twice NVTK's; switch the target to SLVN and the deal becomes accretive. The formulas panel explains both with the P/E and cost-of-debt rules.
 20. **FP&A Workspace**: the fictional Lumen Ridge Software is 529 behind its year-to-date operating profit budget, mostly from hosting costs. Open *Rolling forecast* to compare methods and their past accuracy, try the *Driver plan* scenarios, then download the monthly management report as Excel or PDF.
+21. **Saved models**: on the DCF page click *Save*, raise year-1 growth to 25% and save again. *History* lists both versions with the value per share and the input that changed; restore version 1.
+22. **Company Comparison**: compare NVTK, HLXS and MRDV over 3Y, then switch the history chart to operating margin.
+23. **Alerts**: add *DCF upside at most −20%* on NVTK; it fires straight away (NVTK trades well above its base-case value) and shows in the header bell.
+24. **Dashboard → Customize**: hide a panel, move the watchlist up and make the market chart full width. Press `?` to see every keyboard shortcut, or *Tour* in the sidebar to replay the walkthrough.
 
 ---
 
@@ -146,7 +156,7 @@ flowchart LR
     TI["Tiingo EOD prices"]
     LLM["Claude API (optional)"]
   end
-  DB[("PostgreSQL / SQLite<br/>portfolios · API cache")]
+  DB[("PostgreSQL / SQLite<br/>users · sessions · saved work · API cache")]
 
   UI --> RW --> R --> A --> F
   A --> D
@@ -416,14 +426,36 @@ To test live mode without keys or network access, `backend/tests/fake_upstream.p
 
 ---
 
+## Saved work, accounts and the public demo
+
+**What is saved where.** Portfolios, theses, saved models (with every version), alerts, watchlists and FP&A uploads are stored in the database. Purely visual preferences (theme, dashboard layout, sidebar state, the comparison set) stay in the browser's local storage.
+
+**Three ways to run it:**
+
+| Mode | Set | Who sees what |
+|---|---|---|
+| Single-user (default) | nothing | One shared workspace, no sign-in. Right for a copy running on your own computer. |
+| Accounts | `AUTH_ENABLED=true` | Each browser gets a private guest workspace (seeded with the example portfolio and thesis). *Account* in the header lets a guest create an account, which keeps everything made as a guest, and then sign in from any browser, change the password or delete the account with all its data. |
+| Public demo | `PUBLIC_DEMO=true` | Guest workspaces only, for a link you can share with recruiters. Demonstration data and the rule-based analyst are forced, so the owner's Tiingo, SEC and Anthropic quotas are never spent; a banner explains this, *Reset workspace* restores the examples, and workspaces unused for `GUEST_TTL_DAYS` are deleted. |
+
+**How it is secured** (`backend/app/auth.py`):
+
+- Passwords are hashed with **scrypt** (random 16-byte salt) and compared in constant time; there is no password reset by email, because the app sends no email.
+- A session is a random 32-byte token in an **HttpOnly, SameSite=Lax** cookie (add `SESSION_COOKIE_SECURE=true` behind HTTPS). The database stores only its SHA-256 hash, so a leaked database cannot be used to sign in. The token rotates on sign-in and sign-up, and changing the password signs out every other browser.
+- Every saved record carries an `owner_id`. Endpoints look records up by id *and* owner, so another visitor's portfolio, thesis, model, alert, watchlist or upload answers **404**, exactly like one that does not exist. Alerts cannot point at another visitor's saved model.
+- Failed sign-ins are limited to 10 per 15 minutes per email and per client, and new guest workspaces to 30 an hour per client.
+- The browser never handles the token: when a personal endpoint answers `401 session_required`, the API client asks `/api/session` once (concurrent requests share that one call) and retries.
+
+---
+
 ## Testing
 
 ```bash
-cd backend && pytest          # 247 tests
+cd backend && pytest          # 274 tests
 ```
 
 ```bash
-cd frontend && npm test       # 38 tests (Vitest + Testing Library)
+cd frontend && npm test       # 47 tests (Vitest + Testing Library)
 ```
 
 ```bash
@@ -439,8 +471,9 @@ cd frontend && npm run lint && npx tsc --noEmit && npm run build
 - **AI:** each section is cited, and the grounding check flags a planted fabricated number.
 - **API:** every endpoint works end to end, including error codes.
 - **Excel parity:** the generated workbook is recalculated by a formula engine and must match the Python DCF.
+- **Saved work and accounts:** saved-model versions, change lists and restores; comparison rebasing against a hand example; alerts firing once and re-arming; watchlist limits; password hashing, sign-up keeping guest work, sign-in, sign-out, password change signing out other sessions, account deletion removing every owned row, rate limits, guest purging, the public demo refusing live data, and **isolation**: a second visitor gets 404 on every kind of saved item belonging to the first.
 
-**Frontend (Vitest):** formatters (accounting negatives, NM handling, axis ticks); percentage inputs convert correctly and never emit `NaN`; segmented controls and formula disclosures; Markdown rendering that turns `[S#]` into citation buttons and never injects raw HTML; localStorage state syncing across components; live recalculation debounced into one request that carries the latest assumptions.
+**Frontend (Vitest):** formatters (accounting negatives, NM handling, axis ticks); percentage inputs convert correctly and never emit `NaN`; segmented controls and formula disclosures; Markdown rendering that turns `[S#]` into citation buttons and never injects raw HTML; localStorage state syncing across components; live recalculation debounced into one request that carries the latest assumptions; saved-model change labels; dashboard layout normalisation; keyboard shortcut routing; and the session retry (one guest session for concurrent first requests, no retry on other 401s).
 
 ---
 
@@ -457,11 +490,17 @@ All configuration comes from environment variables; see [`backend/.env.example`]
 | `LIVE_QUOTE_TTL_SECONDS` | `120` | How often intraday quotes refresh while the market is open (keep ≥ 120 on Tiingo's free tier) |
 | `LIVE_HISTORY_TTL_SECONDS` | `43200` | How often end-of-day history is re-downloaded |
 | `LIVE_UNIVERSE` | 12 large caps | Comma-separated tickers shown on the dashboard in live mode |
+| `MACRO_DATA_ENABLED` | `true` | Fetch the public Treasury, NY Fed and BLS series for the macro dashboard |
+| `FRED_API_KEY` | – | Free key from fred.stlouisfed.org: adds GDP, sentiment, credit spreads, oil, recessions and release dates |
 | `ANTHROPIC_API_KEY` | – | Enables LLM answers in the assistant. Create a key in the Claude Console |
 | `LLM_MODEL` / `LLM_EFFORT` | `claude-opus-5-5` / `medium` | Model and effort for the assistant |
 | `RISK_FREE_RATE` / `EQUITY_RISK_PREMIUM` | `0.042` / `0.055` | CAPM defaults |
 | `CACHE_TTL_SECONDS` | `21600` | API response cache lifetime |
 | `CORS_ORIGINS` | `http://localhost:3000` | Only needed if the frontend calls the API cross-origin |
+| `AUTH_ENABLED` | `false` | Private workspace per browser, with optional accounts |
+| `PUBLIC_DEMO` | `false` | Public showcase: guest workspaces only, demonstration data and rule-based AI forced (overrides `AUTH_ENABLED` and `LIVE_DATA_ENABLED`) |
+| `GUEST_TTL_DAYS` / `SESSION_DAYS` | `7` / `30` | Days before an unused guest workspace is deleted / before a session expires |
+| `SESSION_COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
 
 The frontend has one setting, `API_URL` (default `http://localhost:8000`), which is the backend target for the `/api` proxy and is resolved at build time.
 
@@ -473,6 +512,7 @@ The frontend has one setting, `API_URL` (default `http://localhost:8000`), which
 - **Managed platforms:**
   - Deploy `backend/` as a container (Render, Fly.io, Cloud Run, ECS) with a managed PostgreSQL `DATABASE_URL`.
   - Deploy `frontend/` as a container, or to any Node host, with `API_URL` set at build time to the backend's internal URL.
+- **Public demo for recruiters:** deploy as above with `PUBLIC_DEMO=true` and `SESSION_COOKIE_SECURE=true` (and no API keys at all, since they would not be used). Visitors each get a sandbox on the fictional demo universe, so nothing they do affects anyone else or costs anything.
 - **Images:**
   - **Backend:** Python 3.13-slim, non-root user, health check on `/api/health`, matplotlib font cache warmed at build.
   - **Frontend:** Next.js `standalone` output on node:22-alpine, non-root user.
@@ -487,7 +527,12 @@ capitallens/
 │   ├── app/
 │   │   ├── main.py              # FastAPI routes, error mapping, seeding
 │   │   ├── config.py            # env-based settings
-│   │   ├── db.py                # SQLAlchemy models: portfolios, theses and revisions, FP&A datasets, API cache
+│   │   ├── auth.py              # optional accounts, guest sessions, public demo, rate limits
+│   │   ├── db.py                # SQLAlchemy models: users, sessions, portfolios, theses, saved models, alerts, watchlists, FP&A datasets (all with revisions/owners), API cache
+│   │   ├── saved_models.py      # versioned DCF/3-statement/LBO/M&A models with change lists
+│   │   ├── comparison.py        # side-by-side company comparison
+│   │   ├── alerts.py            # alert kinds, evaluation, edge-triggered firing
+│   │   ├── watchlists.py        # named server-side watchlists
 │   │   ├── analysis.py          # orchestration: research, DCF defaults, comps, portfolio, MC
 │   │   ├── screening.py         # screener universe rows and Excel export
 │   │   ├── backtesting.py       # backtest loading, disclosures
@@ -507,8 +552,8 @@ capitallens/
 │   ├── tests/                   # pytest suite
 │   └── Dockerfile
 ├── frontend/
-│   ├── src/app/                 # pages: dashboard, screener, macro, research, dcf, comps, earnings, thesis, assistant, backtest, factors, risk, options, model, lbo, merger, fpa, portfolio, optimizer, reports
-│   ├── src/components/          # shell, UI kit, charts (candles, heatmap), markdown, ticker search
+│   ├── src/app/                 # pages: dashboard, screener, macro, research, dcf, comps, compare, earnings, thesis, assistant, backtest, factors, risk, options, model, lbo, merger, fpa, portfolio, optimizer, alerts, reports, glossary, account
+│   ├── src/components/          # shell, UI kit, charts (candles, heatmap), markdown, ticker search, saved models, alert bell, tour, shortcuts
 │   ├── src/lib/                 # API client, hooks (live recalculation, storage), formatters
 │   ├── src/__tests__/           # Vitest suite
 │   └── Dockerfile
@@ -534,15 +579,14 @@ capitallens/
 10. Stock screener, macro dashboard, strategy backtester and portfolio optimizer, with the sidebar grouped into Markets, Equity Research, Quantitative Analytics, Portfolio Management and Reports.
 11. Earnings center, investment thesis builder, factor analysis and options analytics.
 12. Corporate finance: three-statement model with a DCF hand-off, LBO model, M&A accretion/dilution model and the FP&A workspace.
-
-**Planned next** (from the expansion brief, not yet built): the product improvements (customizable dashboards, saved models and scenarios, a company comparison workspace, model revision history, a glossary, keyboard shortcuts, alerts, onboarding and optional accounts).
+13. Product: saved models with revision history, a company comparison workspace, price and valuation alerts, a customizable dashboard with server-side watchlists, the glossary, keyboard shortcuts and guided tour, and optional accounts with a public demo mode.
 
 **Other ideas:**
 
 - Quarterly (10-Q) statements and TTM multiples.
 - Reverse DCF (the growth implied by the current price).
 - GARCH volatility in Monte Carlo.
-- User accounts.
+- Email delivery for alerts and password reset.
 - Playwright end-to-end tests in CI.
 
 ---
@@ -565,5 +609,7 @@ capitallens/
 - **LBO and M&A** models are illustrative: purchase accounting is simplified (no asset write-ups or deferred taxes), new debt is held at a fixed rate, and the M&A standalone forecasts are model assumptions rather than analyst consensus.
 - **FP&A** handles one budget year at a time and a single currency; forecasts beyond the budget year reuse that year's monthly plan, and the demo company is fictional.
 - **Monte Carlo** assumes stationary returns and constant correlations. Correlations rise in crises, so tail risk is likely understated.
+- **Alerts** are checked when the app refreshes quotes, so they need the app open (or the API being called); nothing is emailed or pushed.
+- **Accounts** are deliberately minimal: no email verification or password reset, and rate limits are kept in memory, so they reset on restart and are per process (use one backend process, or a shared store, if you scale out).
 - **The AI assistant** is limited to the retrieved data. Its grounding check catches unsupported numbers, not flawed reasoning. Always review its output.
 - **Not investment advice.** CapitalLens is a student portfolio project for learning and demonstration.
