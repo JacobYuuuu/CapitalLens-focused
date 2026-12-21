@@ -1,7 +1,7 @@
 "use client";
 import clsx from "clsx";
 import {
-  Activity, Bot, Building2, Calculator, CalendarClock, FileText, Filter, Table2, History, Landmark, Merge, ClipboardList, ChevronsLeft, ChevronsRight, FileDown, Layers, LayoutDashboard, LineChart, Menu, Moon, PieChart, Scale, Sigma, Sun, Wallet, X, Columns3 } from "lucide-react";
+  Activity, Bot, Building2, Calculator, CalendarClock, FileText, Filter, Table2, History, Landmark, Merge, ClipboardList, ChevronsLeft, ChevronsRight, FileDown, Layers, LayoutDashboard, LineChart, Menu, Moon, PieChart, Scale, Sigma, Sun, Wallet, X, Columns3, Bell } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
@@ -9,6 +9,7 @@ import type { Quote, Snapshot } from "@/lib/api";
 import { num, usd } from "@/lib/format";
 import { useLocalStorage } from "@/lib/hooks";
 import { CompanyLogo } from "./CompanyLogo";
+import { AlertBell } from "@/components/AlertBell";
 import { TickerPicker } from "./TickerPicker";
 import { Delta } from "./ui";
 import { useLiveApi, useWorkspace } from "./Workspace";
@@ -34,6 +35,7 @@ const NAV = [
   { href: "/fpa", label: "FP&A Workspace", icon: ClipboardList, group: "Corporate Finance" },
   { href: "/portfolio", label: "Portfolio", icon: Wallet, group: "Portfolio Management" },
   { href: "/optimizer", label: "Optimizer", icon: PieChart, group: "Portfolio Management" },
+  { href: "/alerts", label: "Alerts", icon: Bell, group: "Portfolio Management" },
   { href: "/reports", label: "Reports", icon: FileDown, group: "Reports" },
 ];
 /** Pages that work on the active company; elsewhere, picking a company opens its research page. */
@@ -223,7 +225,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="sticky top-0 z-30">
-          <header className="flex h-14 items-center gap-2.5 border-b border-line bg-panel/95 px-3 backdrop-blur md:px-4">
+          <header className="relative z-[1] flex h-14 items-center gap-2.5 border-b border-line bg-panel/95 px-3 backdrop-blur md:px-4">
             <button className="grid h-8 w-8 shrink-0 place-items-center rounded-[5px] text-fg-2 hover:bg-panel-2 md:hidden" onClick={() => setMobileOpen(true)} aria-label="Open menu"><Menu size={17} /></button>
             <TickerPicker value={ticker} onSelect={openCompany} shortcut className="min-w-0 flex-1 md:max-w-md" placeholder="Search companies, tickers" />
             <ActiveCompany />
@@ -233,6 +235,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   <span className="h-1.5 w-1.5 rounded-full bg-warn" />Demo<span className="hidden sm:inline"> data</span><span className="hidden text-muted lg:inline">· as of {meta.demo_as_of}</span>
                 </span>
               )}
+              <AlertBell />
               <ThemeToggle />
             </div>
           </header>

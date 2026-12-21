@@ -903,3 +903,57 @@ def delete_saved_model(mid: int, s: Session = Depends(get_session), owner=Depend
     from . import saved_models
     saved_models.delete(s, _saved(s, owner, mid))
     return Response(status_code=204)
+
+
+# ------------------------------------------------------------------------- alerts
+class AlertCreate(BaseModel):
+    ticker: str
+    kind: str
+    threshold: float
+    model_id: int | None = None
+    note: str = ""
+
+
+class AlertPatch(BaseModel):
+    threshold: float | None = None
+    active: bool | None = None
+    note: str | None = None
+
+
+@app.get("/api/alerts")
+def check_alerts(s: Session = Depends(get_session), owner=Depends(current_owner)):
+    """Evaluates every alert against the latest data, records new events, and returns alerts plus recent events."""
+    from . import alerts
+    return clean(alerts.check(s, owner))
+
+
+@app.post("/api/alerts", status_code=201)
+def create_alert(body: AlertCreate, s: Session = Depends(get_session), owner=Depends(current_owner)):
+    from . import alerts
+    try:
+        a = alerts.create(s, owner, body.ticker, body.kind, body.threshold, body.model_id, body.note)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return {"id": a.id}
+
+
+@app.patch("/api/alerts/{aid}")
+def patch_alert(aid: int, body: AlertPatch, s: Session = Depends(get_session), owner=Depends(current_owner)):
+    from . import alerts
+    try:
+        a = alerts.update(s, owner, aid, **body.model_dump())
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return {"id": a.id, "active": a.active, "threshold": a.threshold}
+
+
+@app.delete("/api/alerts/{aid}", status_code=204)
+def delete_alert(aid: int, s: Session = Depends(get_session), owner=Depends(current_owner)):
+    from . import alerts
+    try:
+        alerts.delete(s, owner, aid)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    return Response(status_code=204)
