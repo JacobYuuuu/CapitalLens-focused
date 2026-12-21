@@ -1,7 +1,7 @@
 "use client";
 import clsx from "clsx";
 import {
-  Activity, Bot, Calculator, Filter, History, Landmark, ChevronsLeft, ChevronsRight, FileDown, LayoutDashboard, LineChart, Menu, Moon, Scale, Sun, Wallet, X,
+  Activity, Bot, Calculator, Filter, History, Landmark, ChevronsLeft, ChevronsRight, FileDown, LayoutDashboard, LineChart, Menu, Moon, PieChart, Scale, Sun, Wallet, X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -25,6 +25,7 @@ const NAV = [
   { href: "/backtest", label: "Backtester", icon: History, group: "Quantitative Analytics" },
   { href: "/risk", label: "Monte Carlo", icon: Activity, group: "Quantitative Analytics" },
   { href: "/portfolio", label: "Portfolio", icon: Wallet, group: "Portfolio Management" },
+  { href: "/optimizer", label: "Optimizer", icon: PieChart, group: "Portfolio Management" },
   { href: "/reports", label: "Reports", icon: FileDown, group: "Reports" },
 ];
 /** Pages that work on the active company; elsewhere, picking a company opens its research page. */

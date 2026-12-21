@@ -388,3 +388,43 @@ def backtest_run(body: BacktestBody):
         raise HTTPException(422, str(e)) from e
     except DataUnavailable as e:
         raise HTTPException(503, str(e)) from e
+
+
+# ---------------------------------------------------------------------------- optimizer
+class HoldingIn(BaseModel):
+    ticker: str = Field(max_length=12)
+    shares: float = Field(gt=0)
+    purchase_price: float = Field(default=0, ge=0)
+    purchase_date: str
+
+
+class OptimizeBody(BaseModel):
+    tickers: list[str] = Field(default_factory=list, max_length=25)
+    holdings: list[HoldingIn] = Field(default_factory=list, max_length=50)
+    benchmark: str | None = Field(default=None, max_length=12)
+    lookback_years: float = Field(default=3, ge=1, le=10)
+    return_model: Literal["historical", "capm", "custom"] = "historical"
+    expected_returns: dict[str, float] = Field(default_factory=dict)
+    shrinkage: float = Field(default=0.0, ge=0, le=1)
+    risk_free_rate: float | None = Field(default=None, ge=0, le=0.2)
+    min_weight: float = Field(default=0.0, ge=0, le=1)
+    max_weight: float = Field(default=1.0, gt=0, le=1)
+    allow_short: bool = False
+    max_short: float = Field(default=0.0, ge=0, le=1)
+    target_return: float | None = Field(default=None, ge=-1, le=2)
+    target_volatility: float | None = Field(default=None, gt=0, le=2)
+    bootstrap: int = Field(default=100, ge=0, le=300)
+
+
+@app.post("/api/optimize")
+def optimize_portfolio(body: OptimizeBody):
+    from . import optimization
+    d = body.model_dump()
+    if d["risk_free_rate"] is None:
+        d.pop("risk_free_rate")
+    try:
+        return clean(optimization.run(d))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    except DataUnavailable as e:
+        raise HTTPException(503, str(e)) from e
