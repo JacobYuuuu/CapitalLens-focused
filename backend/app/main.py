@@ -957,3 +957,51 @@ def delete_alert(aid: int, s: Session = Depends(get_session), owner=Depends(curr
     except LookupError as e:
         raise HTTPException(404, str(e)) from e
     return Response(status_code=204)
+
+
+# ------------------------------------------------------------------------- watchlists
+class WatchlistBody(BaseModel):
+    name: str | None = None
+    tickers: list[str] | None = None
+
+
+@app.get("/api/watchlists")
+def get_watchlists(seed: str | None = None, s: Session = Depends(get_session), owner=Depends(current_owner)):
+    """All watchlists. ``seed`` (comma-separated) creates the first list when there are none yet."""
+    from . import watchlists
+    try:
+        return watchlists.list_all(s, owner, [t for t in seed.split(",") if t] if seed is not None else None)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.post("/api/watchlists", status_code=201)
+def create_watchlist(body: WatchlistBody, s: Session = Depends(get_session), owner=Depends(current_owner)):
+    from . import watchlists
+    try:
+        return watchlists.create(s, owner, body.name or "", body.tickers or [])
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.put("/api/watchlists/{wid}")
+def update_watchlist(wid: int, body: WatchlistBody, s: Session = Depends(get_session), owner=Depends(current_owner)):
+    from . import watchlists
+    try:
+        return watchlists.update(s, owner, wid, body.name, body.tickers)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.delete("/api/watchlists/{wid}", status_code=204)
+def delete_watchlist(wid: int, s: Session = Depends(get_session), owner=Depends(current_owner)):
+    from . import watchlists
+    try:
+        watchlists.delete(s, owner, wid)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return Response(status_code=204)

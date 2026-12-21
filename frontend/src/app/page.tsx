@@ -1,6 +1,6 @@
 "use client";
 import clsx from "clsx";
-import { ArrowUpRight, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpRight, Check, Pencil, Plus, RotateCcw, SlidersHorizontal, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore } from "react";
@@ -11,11 +11,13 @@ import { PriceChart } from "@/components/charts/PriceChart";
 import { perfColor, SERIES, Sparkline, TipCard, useMounted } from "@/components/charts/common";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { TickerPicker } from "@/components/TickerPicker";
-import { Card, DataTable, Delta, ErrorState, Loading, PageHeader, Segmented, SourceTag, Stat, StatGrid, type Column } from "@/components/ui";
+import { allowedWidths, DEFAULT_LAYOUT, type LayoutItem, move, normalize, SPAN, WIDGETS, type Width } from "@/components/dashboard/layout";
+import { Button, Card, DataTable, Delta, ErrorState, Loading, Notice, PageHeader, Segmented, SourceTag, Stat, StatGrid, type Column } from "@/components/ui";
 import { useLiveApi, useWorkspace } from "@/components/Workspace";
 import type { Bar as PriceBar, Quote, SavedPortfolio, Snapshot, Source } from "@/lib/api";
 import { millions, mult, num, pct, signedPct, usd } from "@/lib/format";
-import { useApi, useLivePost } from "@/lib/hooks";
+import { type AlertsOut, utc } from "@/lib/alerts";
+import { useApi, useLivePost, useLocalStorage } from "@/lib/hooks";
 import type { Analysis } from "./portfolio/page";
 
 type SectorRow = Record<string, number | string>;
@@ -108,15 +110,56 @@ function WatchRow({ t, s, start, active, onOpen, onRemove }: { t: string; s?: Sn
   );
 }
 
+function ListBar() {
+  const { watchlists, activeWatchlistId, selectWatchlist, createWatchlist, renameWatchlist, deleteWatchlist, watchlistError } = useWorkspace();
+  const [mode, setMode] = useState<"new" | "rename" | null>(null);
+  const [name, setName] = useState("");
+  const active = watchlists?.find((w) => w.id === activeWatchlistId);
+  if (!watchlists) return null;
+  const submit = async () => {
+    if (!name.trim()) return;
+    if (mode === "new") await createWatchlist(name.trim());
+    else if (mode === "rename" && active) await renameWatchlist(active.id, name.trim());
+    setMode(null); setName("");
+  };
+  const icon = "grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[4px] text-muted transition-colors hover:bg-panel-2 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent";
+  return (
+    <div className="border-b border-line px-3 py-1.5">
+      {mode ? (
+        <div className="flex items-center gap-1">
+          <input autoFocus aria-label={mode === "new" ? "New watchlist name" : "Watchlist name"} value={name} onChange={(e) => setName(e.target.value)} maxLength={60}
+            onKeyDown={(e) => { if (e.key === "Enter") submit(); if (e.key === "Escape") setMode(null); }} placeholder={mode === "new" ? "New list name" : "Name"}
+            className="h-[26px] min-w-0 flex-1 rounded-[4px] border border-line bg-panel-2 px-2 text-[12.5px] outline-none focus:border-accent focus:ring-2 focus:ring-accent/20" />
+          <button aria-label="Save name" className={icon} onClick={submit}><Check size={14} /></button>
+          <button aria-label="Cancel" className={icon} onClick={() => setMode(null)}><X size={14} /></button>
+        </div>
+      ) : (
+        <div className="flex items-center gap-1">
+          <select aria-label="Watchlist" value={active?.id ?? ""} onChange={(e) => selectWatchlist(Number(e.target.value))}
+            className="h-[26px] min-w-0 flex-1 rounded-[4px] border border-line bg-panel-2 px-1.5 text-[12.5px] outline-none focus:border-accent focus:ring-2 focus:ring-accent/20">
+            {watchlists.map((w) => <option key={w.id} value={w.id}>{w.name} ({w.tickers.length})</option>)}
+          </select>
+          <button aria-label="New watchlist" title="New watchlist" className={icon} onClick={() => { setMode("new"); setName(""); }}><Plus size={14} /></button>
+          <button aria-label="Rename watchlist" title="Rename" className={icon} disabled={!active} onClick={() => { setMode("rename"); setName(active?.name ?? ""); }}><Pencil size={13} /></button>
+          <button aria-label="Delete watchlist" title={watchlists.length <= 1 ? "Keep at least one list" : "Delete this list"} className={clsx(icon, "hover:text-neg")} disabled={!active || watchlists.length <= 1}
+            onClick={() => { if (active && window.confirm(`Delete the watchlist "${active.name}"?`)) deleteWatchlist(active.id); }}><Trash2 size={13} /></button>
+        </div>
+      )}
+      {watchlistError && <p className="mt-1 text-[11.5px] text-neg">{watchlistError}</p>}
+    </div>
+  );
+}
+
 function Watchlist() {
   const { watchlist, setWatchlist, setTicker, ticker, meta } = useWorkspace();
   const snaps = useLiveApi<Snapshot[]>(watchlist.length ? `/market/overview?tickers=${watchlist.join(",")}` : null);
   const asOf = meta ? (meta.live_data_enabled ? new Date().toISOString().slice(0, 10) : meta.demo_as_of) : null;
   const start = asOf ? sixMonthsBefore(asOf) : null;
   return (
-    <Card title="Watchlist" subtitle="6-month trend · saved in this browser" bodyClass="p-0"
+    <Card title="Watchlist" subtitle="6-month trend · lists saved on the server" bodyClass="p-0"
       actions={<TickerPicker compact className="w-36" placeholder="Add ticker" onSelect={(t) => !watchlist.includes(t) && setWatchlist([...watchlist, t])} />}>
-      {snaps.error ? <div className="p-3"><ErrorState message={snaps.error} onRetry={snaps.reload} /></div> : watchlist.length === 0 ? <p className="p-3 text-[12px] text-muted">Your watchlist is empty. Add a ticker above.</p> : (
+      <ListBar />
+      {snaps.error ? <div className="p-3"><ErrorState message={snaps.error} onRetry={snaps.reload} /></div> : watchlist.length === 0 ? <p className="p-3 text-[12px] text-muted">This watchlist is empty. Add a ticker above.</p> : (
         <ul>
           {watchlist.map((t) => <WatchRow key={t} t={t} s={snaps.data?.find((x) => x.ticker === t)} start={start} active={t === ticker}
             onOpen={() => setTicker(t)} onRemove={() => setWatchlist(watchlist.filter((w) => w !== t))} />)}
@@ -260,30 +303,103 @@ function Screener({ stocks, error, reload }: { stocks?: Snapshot[]; error: strin
   );
 }
 
+function AlertsWidget() {
+  const { refreshMs } = useWorkspace();
+  const { data, error } = useApi<AlertsOut>("/alerts", { refreshMs: refreshMs ?? 5 * 60_000 });
+  const met = data?.alerts.filter((a) => a.active && a.status === "triggered").length ?? 0;
+  const watching = data?.alerts.filter((a) => a.active && a.status === "watching") ?? [];
+  const nearest = [...watching].sort((a, b) => (a.distance ?? 1e9) - (b.distance ?? 1e9)).slice(0, 3);
+  return (
+    <Card title="Alerts" subtitle={data ? `${data.alerts.filter((a) => a.active).length} active · ${met} condition${met === 1 ? "" : "s"} met` : "Price and valuation alerts"} bodyClass="p-0"
+      actions={<Link href="/alerts" className="grid h-6 w-6 place-items-center rounded-[4px] text-muted hover:bg-panel-2 hover:text-fg" aria-label="Manage alerts" title="Manage alerts"><ArrowUpRight size={14} /></Link>}>
+      {error ? <p className="p-3 text-[12px] text-neg">{error}</p> : !data ? <div className="p-3"><Loading rows={3} /></div> : data.alerts.length === 0 ? (
+        <p className="p-3 text-[12px] text-muted">No alerts yet. <Link href="/alerts" className="font-medium text-accent hover:underline">Set one</Link> to be told when a price, daily move, P/E or DCF upside reaches a level.</p>
+      ) : (
+        <div className="text-[12.5px]">
+          {data.events.slice(0, 3).map((e) => (
+            <div key={e.id} className="border-b border-line px-3 py-1.5">
+              <div className="leading-snug">{e.message}</div>
+              <div className="text-[11px] text-muted">{utc(e.triggered_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}{e.is_demo && <span className="text-warn-fg"> · demo data</span>}</div>
+            </div>
+          ))}
+          {nearest.length > 0 && (
+            <div className="px-3 py-1.5">
+              <div className="mb-0.5 text-[11px] font-medium uppercase tracking-wide text-muted">Closest to firing</div>
+              {nearest.map((a) => (
+                <div key={a.id} className="flex justify-between gap-2 py-0.5"><span className="truncate"><span className="num font-medium">{a.ticker}</span> <span className="text-fg-2">{a.description}</span></span>
+                  <span className="num shrink-0 text-muted">{a.distance === null ? "—" : `${(a.distance * 100).toFixed(1)}${a.kind.startsWith("price") || a.kind.startsWith("pe") ? "%" : " pts"}`}</span></div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+const WIDTH_LABEL: Record<Width, string> = { third: "⅓", twoThirds: "⅔", full: "Full" };
+
+function CustomizePanel({ layout, setLayout, onDone }: { layout: LayoutItem[]; setLayout: (l: LayoutItem[]) => void; onDone: () => void }) {
+  const update = (id: string, patch: Partial<LayoutItem>) => setLayout(layout.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  return (
+    <Card title="Customize dashboard" subtitle="Show, hide, reorder and resize widgets · saved in this browser · widths apply on wide screens (a third becomes half on laptops)"
+      actions={<><Button size="sm" variant="ghost" onClick={() => setLayout(DEFAULT_LAYOUT)}><RotateCcw size={12} /> Reset</Button><Button size="sm" onClick={onDone}><Check size={12} /> Done</Button></>} bodyClass="p-0">
+      <ul>
+        {layout.map((item, i) => (
+          <li key={item.id} className="flex items-center gap-3 border-b border-line px-3 py-1.5 last:border-0">
+            <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-[12.5px]">
+              <input type="checkbox" checked={item.visible} onChange={(e) => update(item.id, { visible: e.target.checked })} className="accent-[var(--accent)]" />
+              <span className={clsx(!item.visible && "text-muted line-through")}>{WIDGETS.find((w) => w.id === item.id)?.label}</span>
+            </label>
+            <Segmented size="sm" ariaLabel={`Width of ${item.id}`} value={item.width} onChange={(w) => update(item.id, { width: w })}
+              options={allowedWidths(item.id).map((w) => ({ value: w, label: WIDTH_LABEL[w] }))} />
+            <span className="flex">
+              <button aria-label={`Move ${item.id} up`} disabled={i === 0} onClick={() => setLayout(move(layout, item.id, -1))} className="grid h-6 w-6 place-items-center rounded text-muted hover:bg-panel-2 hover:text-fg disabled:opacity-30"><ArrowUp size={13} /></button>
+              <button aria-label={`Move ${item.id} down`} disabled={i === layout.length - 1} onClick={() => setLayout(move(layout, item.id, 1))} className="grid h-6 w-6 place-items-center rounded text-muted hover:bg-panel-2 hover:text-fg disabled:opacity-30"><ArrowDown size={13} /></button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 export default function Dashboard() {
   const idx = useLiveApi<Quote[]>("/market/indices");
   const ov = useLiveApi<Snapshot[]>("/market/overview");
   const sec = useLiveApi<{ sectors: SectorRow[]; source: Source; as_of: string }>("/market/sectors");
   const port = usePortfolio();
   const bm = idx.data?.[0];
+  const [saved, setSaved] = useLocalStorage<LayoutItem[] | null>("cl.dashboard.layout", null);
+  const layout = useMemo(() => normalize(saved), [saved]);
+  const [editing, setEditing] = useState(false);
+  const shown = layout.filter((x) => x.visible);
+  const render = (id: string) => {
+    switch (id) {
+      case "kpis": return <KpiStrip indices={idx.data ?? undefined} stocks={ov.data ?? undefined} sectors={sec.data?.sectors} port={port} />;
+      case "market": return <MarketPanel indices={idx.data ?? undefined} />;
+      case "watchlist": return <Watchlist />;
+      case "sectors": return <SectorHeatmap data={sec.data ?? undefined} />;
+      case "allocation": return <Allocation port={port} />;
+      case "recent": return <RecentResearch stocks={ov.data ?? undefined} />;
+      case "alerts": return <AlertsWidget />;
+      case "coverage": return <Screener stocks={ov.data ?? undefined} error={ov.error} reload={ov.reload} />;
+      default: return null;
+    }
+  };
   return (
     <div className="space-y-3">
       <PageHeader title="Market Overview"
-        meta={bm ? <span className="text-[12px] text-muted">{bm.is_demo ? "Demonstration market" : "US equities"} · prices as of <span className="num text-fg-2">{bm.as_of}</span></span> : null} />
+        meta={bm ? <span className="text-[12px] text-muted">{bm.is_demo ? "Demonstration market" : "US equities"} · prices as of <span className="num text-fg-2">{bm.as_of}</span></span> : null}>
+        {!editing && <Button variant="outline" size="sm" onClick={() => setEditing(true)} aria-label="Customize dashboard"><SlidersHorizontal size={13} /> Customize</Button>}
+      </PageHeader>
       {idx.error && <ErrorState message={idx.error} onRetry={idx.reload} />}
-      <KpiStrip indices={idx.data ?? undefined} stocks={ov.data ?? undefined} sectors={sec.data?.sectors} port={port} />
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <MarketPanel indices={idx.data ?? undefined} />
-        <Watchlist />
-      </div>
-      <div className="grid items-start gap-3 lg:grid-cols-2">
-        <SectorHeatmap data={sec.data ?? undefined} />
-        <div className="min-w-0 space-y-3">
-          <Allocation port={port} />
-          <RecentResearch stocks={ov.data ?? undefined} />
+      {editing && <CustomizePanel layout={layout} setLayout={setSaved} onDone={() => setEditing(false)} />}
+      {shown.length === 0 ? <Notice>Every widget is hidden. Use Customize to show some, or Reset to restore the default dashboard.</Notice> : (
+        <div className="grid items-start gap-3 [grid-auto-flow:row_dense] lg:grid-cols-2 xl:grid-cols-3">
+          {shown.map((item) => <div key={item.id} className={clsx("min-w-0", SPAN[item.width])}>{render(item.id)}</div>)}
         </div>
-      </div>
-      <Screener stocks={ov.data ?? undefined} error={ov.error} reload={ov.reload} />
+      )}
     </div>
   );
 }

@@ -95,6 +95,18 @@ class CacheEntry(Base):
     fetched_at: Mapped[dt.datetime] = mapped_column(DateTime)
 
 
+class WatchlistRecord(Base):
+    """A named watchlist: an ordered list of tickers."""
+    __tablename__ = "watchlists"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    tickers: Mapped[list[str]] = mapped_column(JSON)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=lambda: dt.datetime.now(dt.UTC))
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime, default=lambda: dt.datetime.now(dt.UTC))
+
+
 class AlertRecord(Base):
     """A price or valuation alert. ``armed`` makes it edge-triggered: it fires when its condition becomes true and
     re-arms once the condition is false again, so a price sitting above a threshold does not fire on every check."""

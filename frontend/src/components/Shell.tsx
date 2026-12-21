@@ -175,7 +175,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <LogoMark size={mini ? 26 : 28} />
           {!mini && <Wordmark />}
         </Link>
-        <div className="flex-1 space-y-4 overflow-y-auto px-2.5 py-4">
+        <div className="flex-1 space-y-4 overflow-y-auto px-2.5 py-4 [scrollbar-width:none]">
           {groups.map((g, gi) => (
             <div key={g} className="space-y-0.5">
               {mini ? (gi > 0 && <div className="mx-2 mb-2 border-t border-nav-border" />) :
