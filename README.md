@@ -34,6 +34,7 @@ Built with Next.js + TypeScript on the front end and Python (FastAPI, NumPy, pan
 |---|---|
 | **Market dashboard** | Index cards with 6-month sparklines, an interactive candlestick chart with volume and 50/200-day SMAs (1M to MAX; weekly bars past 300 sessions), sector performance across 1D, 1M, 3M, YTD and 1Y, a persistent watchlist, and a sortable valuation table. |
 | **Stock screener** | 29 metrics across valuation, growth, profitability, returns, balance sheet, risk and momentum for the coverage universe. Value, growth, quality, momentum and dividend presets; sector and threshold filters; saved strategies; choose and sort columns; CSV and Excel export; one click to research or DCF. A company with a missing metric fails that filter and is counted, never treated as zero. |
+| **Macro dashboard** | Fed funds (with the FOMC target range), CPI and core CPI inflation, unemployment, 2Y and 10Y Treasury yields, the 10Y–2Y spread and the full yield curve (today, 1 month and 1 year ago), from the Treasury, NY Fed and BLS with no key. A free FRED key adds real GDP growth, consumer sentiment, IG and high-yield credit spreads, WTI and Brent crude, recession dates and release calendars. Every chart has 1Y–Max periods, NBER recession shading, hover values and a link to the source series. |
 | **Company research** | Five years of income statement, balance sheet and cash flow, shown as-reported, common-size or year-over-year. Growth, gross/operating/net margins, ROE, ROA, ROIC, leverage, liquidity, P/E, EV/EBITDA, P/S and P/B, with a competitor table. Every block shows its source, reporting period and as-of date. |
 | **DCF valuation** | Five-year unlevered FCF projection with per-year growth, margin, D&A and capex inputs, plus tax and ΔNWC. A CAPM WACC calculator. Perpetuity-growth and exit-multiple terminal values, each cross-checked against the other. A mid-year convention toggle. The full EV → equity → per-share bridge. Two WACC sensitivity grids (vs g and vs exit multiple) and editable bull/base/bear scenarios with probability weights. Everything recalculates as you type, and any line expands to show its arithmetic. |
 | **Comparable companies** | Toggle peers to see trading and operating multiples with peer median and mean. Outlier multiples (negative or >100x) are excluded as not meaningful. Implied share price is shown for each multiple, alongside a football-field chart and peer bar charts. |
@@ -240,6 +241,14 @@ The blended value is the median of the five median-multiple implied prices.
 - **Simulation:** 10,000 paths with daily rebalancing to constant weights.
 - **Risk outputs:** `VaR_α = V₀ − quantile_{1−α}(V_T)` and `CVaR_α = V₀ − E[V_T | V_T ≤ quantile]`, alongside the probability of loss and percentile bands for the fan chart.
 - **Limitations** are listed on screen (stationarity, i.i.d. days, constant correlations, no costs).
+
+### Macro data (`data/macro.py`)
+
+- **Sources:** with `FRED_API_KEY` set, every series comes from the FRED API, along with its release name and the last and next scheduled release dates. Without a key, the original publishers' keyless APIs are used: the Treasury daily par yield curve, the NY Fed effective fed funds rate (from March 2016) and BLS API v1 (CPI, core CPI, unemployment). FRED's keyless CSV download refuses automated clients, so it isn't used.
+- **FRED-only series** (GDP, sentiment, ICE BofA spreads, crude oil, USREC) are marked unavailable without a key, never estimated. ICE BofA and University of Michigan series carry their copyright notices.
+- **Transforms:** inflation is the 12-month % change of the seasonally adjusted CPI index (a month with no value a year earlier is skipped). The keyless 10Y–2Y spread is computed from the same Treasury rows as FRED's T10Y2Y. Daily series keep daily points for two years and the last observation of each week before that.
+- **Recession shading** uses FRED USREC when available, otherwise the NBER chronology built into the app (latest trough April 2020).
+- **Caching:** 12 hours, or a year for completed Treasury years. If a source is down, the last good copy is served for up to 30 days.
 
 ### Stock screener (`finance/screener.py`, `screening.py`)
 

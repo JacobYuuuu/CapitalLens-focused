@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     live_force_market_open: bool = False
     live_universe: str = "AAPL,MSFT,NVDA,AMZN,GOOGL,META,AVGO,JNJ,CVX,WMT,COST,CAT"
 
+    # Macro dashboard. Treasury, NY Fed and BLS need no key; a free FRED key adds GDP, sentiment,
+    # credit spreads, oil, recession dates and release calendars (fred.stlouisfed.org/docs/api/api_key.html).
+    macro_data_enabled: bool = True
+    fred_api_key: str | None = None
+
     # AI assistant (optional). Without a key the deterministic, rule-based analyst is used.
     anthropic_api_key: str | None = None
     llm_model: str = "claude-opus-5-5"

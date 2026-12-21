@@ -342,3 +342,13 @@ def screener_export(body: ScreenExportBody):
     stamp = dt.date.today().isoformat()
     return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="CapitalLens_screen_{stamp}.xlsx"'})
+
+
+# ---------------------------------------------------------------------------- macro
+@app.get("/api/macro")
+def macro_dashboard():
+    from .data import macro
+    try:
+        return clean(macro.dashboard())
+    except DataUnavailable as e:
+        raise HTTPException(503, str(e)) from e

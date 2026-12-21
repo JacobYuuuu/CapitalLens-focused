@@ -1,7 +1,7 @@
 "use client";
 import clsx from "clsx";
 import {
-  Activity, Bot, Calculator, Filter, ChevronsLeft, ChevronsRight, FileDown, LayoutDashboard, LineChart, Menu, Moon, Scale, Sun, Wallet, X,
+  Activity, Bot, Calculator, Filter, Landmark, ChevronsLeft, ChevronsRight, FileDown, LayoutDashboard, LineChart, Menu, Moon, Scale, Sun, Wallet, X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -17,6 +17,7 @@ import { useLiveApi, useWorkspace } from "./Workspace";
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard, group: "Markets" },
   { href: "/screener", label: "Stock Screener", icon: Filter, group: "Markets" },
+  { href: "/macro", label: "Macro Dashboard", icon: Landmark, group: "Markets" },
   { href: "/research", label: "Company Research", icon: LineChart, group: "Equity Research" },
   { href: "/dcf", label: "DCF Valuation", icon: Calculator, group: "Equity Research" },
   { href: "/comps", label: "Comparables", icon: Scale, group: "Equity Research" },
