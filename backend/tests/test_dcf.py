@@ -126,3 +126,17 @@ def test_default_assumptions_are_derived_from_history():
     assert 0.10 <= a.tax_rate <= 0.30
     assert set(rationale) >= {"revenue_growth", "ebit_margin", "tax_rate", "exit_multiple"}
     dcf.run_dcf(a)  # defaults must always produce a valid model
+
+
+def test_default_assumptions_skip_unreported_years():
+    """A filer that omits D&A or capex for a year (None in the statements) must not break the defaults."""
+    from app.data import service
+    from app.finance import dcf as d
+    fin = service.financials("NVTK")
+    fin = {**fin, "cash_flow": {**fin["cash_flow"], "depreciation_amortization": [None, None, None, 400.0, None]}}
+    a, why = d.default_assumptions(fin, 100.0, fin["shares_outstanding"], 0.09)
+    assert a.da_pct[0] == pytest.approx(min(0.3, 400.0 / fin["income_statement"]["revenue"][3]))
+    assert "1 year" in why["da_pct"]
+    fin = {**fin, "cash_flow": {**fin["cash_flow"], "depreciation_amortization": [None] * 5, "capital_expenditures": [None] * 5}}
+    a, why = d.default_assumptions(fin, 100.0, fin["shares_outstanding"], 0.09)
+    assert a.da_pct[0] == 0.03 and a.capex_pct[0] == 0.04 and "not reported" in why["capex_pct"]

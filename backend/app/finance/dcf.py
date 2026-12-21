@@ -246,6 +246,11 @@ def _clip(x: float, lo: float, hi: float) -> float:
     return float(min(hi, max(lo, x)))
 
 
+def _ratios(nums, dens, sign: float = 1.0) -> list[float]:
+    """sign * n / d for each year where both values were reported and d != 0 (missing years skipped)."""
+    return [sign * n / d for n, d in zip(nums, dens) if n is not None and d]
+
+
 def default_assumptions(fin: dict, price: float, shares: float, wacc: float, years: int = 5,
                         terminal_growth: float = 0.025) -> tuple[DCFAssumptions, dict]:
     """Derive starting assumptions from reported history. Every default is computed from the
@@ -253,21 +258,23 @@ def default_assumptions(fin: dict, price: float, shares: float, wacc: float, yea
     inc, bal, cf = fin["income_statement"], fin["balance_sheet"], fin["cash_flow"]
     rev = inc["revenue"]
     last3 = slice(-3, None)
-    growth_hist = [rev[i] / rev[i - 1] - 1 for i in range(1, len(rev)) if rev[i - 1]]
+    growth_hist = [rev[i] / rev[i - 1] - 1 for i in range(1, len(rev)) if rev[i - 1] and rev[i] is not None]
     g0 = _clip(float(np.mean(growth_hist[-3:])) if growth_hist else 0.05, -0.05, 0.35)
     # linear fade from recent growth toward a mature rate (2x terminal growth) by the final year
     g_end = max(terminal_growth * 2, min(g0, 0.06))
     growth = [g0 + (g_end - g0) * i / max(1, years - 1) for i in range(years)]
 
-    margins = [o / r for o, r in zip(inc["operating_income"][last3], rev[last3]) if r]
+    margins = _ratios(inc["operating_income"][last3], rev[last3])
     m = float(np.mean(margins)) if margins else 0.1
     # loss-making companies: assume margins improve linearly toward 10% (documented assumption)
     margin = [m] * years if m > 0.02 else [m + (0.10 - m) * (i + 1) / years for i in range(years)]
 
     da = cf.get("depreciation_amortization") or inc.get("depreciation_amortization") or [0] * len(rev)
-    da_pct = _clip(float(np.mean([d / r for d, r in zip(da[last3], rev[last3]) if r])), 0.0, 0.3)
+    da_hist = _ratios(da[last3], rev[last3])
+    da_pct = _clip(float(np.mean(da_hist)), 0.0, 0.3) if da_hist else 0.03
     capex = cf.get("capital_expenditures") or [0] * len(rev)
-    capex_pct = _clip(float(np.mean([-c / r for c, r in zip(capex[last3], rev[last3]) if r])), 0.0, 0.4)
+    capex_hist = _ratios(capex[last3], rev[last3], -1.0)
+    capex_pct = _clip(float(np.mean(capex_hist)), 0.0, 0.4) if capex_hist else 0.04
 
     wc = cf.get("change_in_working_capital")
     nwc_vals = []
@@ -278,7 +285,7 @@ def default_assumptions(fin: dict, price: float, shares: float, wacc: float, yea
                 nwc_vals.append(-wc[i] / d_rev)
     nwc_pct = _clip(float(np.median(nwc_vals)) if nwc_vals else 0.05, -0.2, 0.4)
 
-    taxes = [t / p for t, p in zip(inc.get("income_tax", [])[last3], inc.get("pretax_income", [])[last3]) if p and p > 0]
+    taxes = [t / p for t, p in zip(inc.get("income_tax", [])[last3], inc.get("pretax_income", [])[last3]) if t is not None and p and p > 0]
     tax = _clip(float(np.mean(taxes)) if taxes else 0.21, 0.10, 0.30)
 
     debt = (bal.get("short_term_debt", [0])[-1] or 0) + (bal.get("long_term_debt", [0])[-1] or 0)
@@ -297,8 +304,10 @@ def default_assumptions(fin: dict, price: float, shares: float, wacc: float, yea
         "revenue_growth": f"Starts at the 3-year average historical growth ({g0:.1%}, capped to [-5%, 35%]) and fades linearly to {g_end:.1%}.",
         "ebit_margin": f"3-year average operating margin ({m:.1%})" + ("" if m > 0.02 else ", improving linearly to 10% (loss-making today)."),
         "tax_rate": f"3-year average effective tax rate, bounded to [10%, 30%] ({tax:.1%}).",
-        "da_pct": f"3-year average D&A / revenue ({da_pct:.1%}).",
-        "capex_pct": f"3-year average capital expenditures / revenue ({capex_pct:.1%}).",
+        "da_pct": (f"3-year average D&A / revenue ({da_pct:.1%})." + (f" Averaged over the {len(da_hist)} year(s) the filer reported." if 0 < len(da_hist) < 3 else "")
+                   if da_hist else "D&A is not reported in the filings; 3.0% of revenue assumed - review this input."),
+        "capex_pct": (f"3-year average capital expenditures / revenue ({capex_pct:.1%})." if capex_hist
+                      else "Capital expenditures are not reported in the filings; 4.0% of revenue assumed - review this input."),
         "nwc_pct": f"Median historical change in NWC per $ of revenue growth ({nwc_pct:.1%}).",
         "exit_multiple": f"Current trading EV/EBITDA, bounded to [6x, 30x] ({exit_mult:.1f}x).",
         "terminal_growth": f"{terminal_growth:.1%}: a long-run nominal GDP-like rate; should not exceed long-term economic growth.",

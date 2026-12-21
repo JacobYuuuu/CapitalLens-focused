@@ -76,6 +76,9 @@ def universe_rows() -> dict:
         except DataUnavailable as e:
             log.warning("Screener skipped %s: %s", t, e)
             skipped.append({"ticker": t, "reason": str(e)})
+        except Exception:  # noqa: BLE001 - one bad filing must not take down the whole screen
+            log.exception("Screener could not compute metrics for %s", t)
+            skipped.append({"ticker": t, "reason": "Metrics could not be computed from this company's filings."})
     out = {
         "rows": rows, "skipped": skipped, "benchmark": bench, "is_demo": not live,
         "universe": {
