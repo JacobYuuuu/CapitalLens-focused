@@ -59,12 +59,18 @@ Built with Next.js + TypeScript on the front end and Python (FastAPI, NumPy, pan
 | **Accounts and public demo** | Optional, off by default. With `AUTH_ENABLED` every visitor gets a private workspace and can create an account to keep it; `PUBLIC_DEMO` runs a safe public showcase on demonstration data with per-visitor sandboxes and a reset button. See [Saved work, accounts and the public demo](#saved-work-accounts-and-the-public-demo). |
 | **Reports** | A PDF report (ReportLab + matplotlib) and an Excel workbook whose DCF sheet uses **live Excel formulas** (blue inputs, black formulas). A test checks that its result matches the Python engine. |
 
+All screenshots use the built-in demonstration data (fictional companies, prices as of 2026-12-18) at a 1280 × 800 laptop window.
+
 | | |
 |---|---|
-| ![DCF](docs/screenshots/dcf.jpg) | ![Sensitivity](docs/screenshots/dcf-sensitivity.jpg) |
-| ![Comps](docs/screenshots/comps.jpg) | ![Portfolio](docs/screenshots/portfolio.jpg) |
-| ![Monte Carlo](docs/screenshots/monte-carlo.jpg) | ![AI assistant](docs/screenshots/assistant.jpg) |
-| ![Research](docs/screenshots/research.jpg) | ![Light mode](docs/screenshots/research-light.jpg) |
+| **Company research**<br>![Company research](docs/screenshots/research.jpg) | **Dark mode**<br>![Financial statements in dark mode](docs/screenshots/research-dark.jpg) |
+| **DCF valuation**<br>![DCF valuation](docs/screenshots/dcf.jpg) | **DCF sensitivity and scenarios**<br>![DCF sensitivity grids and scenarios](docs/screenshots/dcf-sensitivity.jpg) |
+| **Comparable companies**<br>![Comparable companies](docs/screenshots/comps.jpg) | **Company comparison**<br>![Company comparison](docs/screenshots/compare.jpg) |
+| **Stock screener**<br>![Stock screener](docs/screenshots/screener.jpg) | **Macro dashboard**<br>![Macro dashboard](docs/screenshots/macro.jpg) |
+| **Strategy backtester**<br>![Strategy backtester](docs/screenshots/backtest.jpg) | **Portfolio optimizer**<br>![Portfolio optimizer](docs/screenshots/optimizer.jpg) |
+| **Portfolio analytics**<br>![Portfolio analytics](docs/screenshots/portfolio.jpg) | **Monte Carlo risk**<br>![Monte Carlo risk](docs/screenshots/monte-carlo.jpg) |
+| **Three-statement model**<br>![Three-statement model](docs/screenshots/three-statement.jpg) | **LBO model**<br>![LBO model](docs/screenshots/lbo.jpg) |
+| **FP&A workspace**<br>![FP&A workspace](docs/screenshots/fpa.jpg) | **AI research analyst**<br>![AI research analyst](docs/screenshots/assistant.jpg) |
 
 ---
 
