@@ -89,20 +89,33 @@ def _ratio(a, b, positive_denominator: bool = True) -> float | None:
     return a / b
 
 
+def _simple_returns(index: pd.Series) -> tuple[np.ndarray, pd.Index]:
+    """pct_change(fill_method=None).dropna() in NumPy: the backtester calls this thousands of times,
+    where pandas' per-call overhead dominated (same values; differences are float rounding only)."""
+    v = index.to_numpy(dtype=float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ret = v[1:] / v[:-1] - 1
+    keep = ~np.isnan(ret)
+    return ret[keep], index.index[1:][keep]
+
+
 def price_metrics(tr_index: pd.Series, bench_tr_index: pd.Series | None) -> dict:
     """Risk and momentum metrics from a total-return index (split- and dividend-adjusted)."""
     s = tr_index.dropna()
     out = {"volatility": None, "beta": None, "momentum_12_1": None, "return_6m": None, "return_1y": None}
     if len(s) < 30:
         return out
-    r = s.pct_change(fill_method=None).dropna().iloc[-TRADING_DAYS:]
+    r, r_dates = _simple_returns(s)
+    r, r_dates = r[-TRADING_DAYS:], r_dates[-TRADING_DAYS:]
     if len(r) >= 60:
-        out["volatility"] = float(r.std(ddof=1) * np.sqrt(TRADING_DAYS))
-    if bench_tr_index is not None:
-        b = bench_tr_index.pct_change(fill_method=None).dropna()
-        df = pd.concat([r, b], axis=1, keys=["a", "b"], join="inner").dropna()
-        if len(df) >= 60 and df["b"].var(ddof=1) > 0:
-            out["beta"] = float(np.cov(df["a"], df["b"], ddof=1)[0, 1] / df["b"].var(ddof=1))
+        out["volatility"] = float(np.std(r, ddof=1) * np.sqrt(TRADING_DAYS))
+    if bench_tr_index is not None and len(bench_tr_index) > 1:
+        b, b_dates = _simple_returns(bench_tr_index)
+        pos = b_dates.get_indexer(r_dates)  # inner join on date
+        a, b = r[pos >= 0], b[pos[pos >= 0]]
+        b_var = float(np.var(b, ddof=1)) if len(b) > 1 else 0.0
+        if len(a) >= 60 and b_var > 0:
+            out["beta"] = float(np.cov(a, b, ddof=1)[0, 1] / b_var)
     if len(s) > TRADING_DAYS:
         out["momentum_12_1"] = float(s.iloc[-22] / s.iloc[-1 - TRADING_DAYS] - 1)
         out["return_1y"] = float(s.iloc[-1] / s.iloc[-1 - TRADING_DAYS] - 1)

@@ -278,20 +278,36 @@ class MonteCarloBody(BaseModel):
     seed: int | None = 42
 
 
-# A public demo runs on a small shared server, so one visitor's 50,000-path, 10-year run must not
-# stall everyone else. Locally the full range in MonteCarloBody stays available.
-PUBLIC_DEMO_MC_PATH_DAYS = 10_000 * 1260
+# A public demo runs on a small shared server (a fraction of one CPU), so one visitor's 50,000-path,
+# 10-year run must not stall everyone else. There the path count is reduced to fit a work budget
+# (paths x days x holdings) and the response says so; locally the full range stays available.
+PUBLIC_DEMO_MC_BUDGET = 10_000 * 252 * 12   # a full 10,000-path, 1-year run for up to 12 holdings
+PUBLIC_DEMO_MC_MIN_PATHS = 1_000
+
+
+def _public_demo_paths(n_sims: int, horizon_days: int, n_assets: int) -> int:
+    fit = PUBLIC_DEMO_MC_BUDGET // (horizon_days * max(n_assets, 1))
+    if fit < PUBLIC_DEMO_MC_MIN_PATHS:
+        raise HTTPException(422, f"The public demo cannot simulate {n_assets} holdings over {horizon_days} trading days "
+                                 "on its shared server. Choose a shorter horizon, or run CapitalLens locally.")
+    return min(n_sims, int(fit // 100 * 100))
 
 
 @app.post("/api/montecarlo")
 def montecarlo(body: MonteCarloBody):
-    if get_settings().public_demo and body.n_sims * body.horizon_days > PUBLIC_DEMO_MC_PATH_DAYS:
-        raise HTTPException(422, "The public demo limits simulations × horizon to 12.6 million path-days "
-                                 "(for example 10,000 paths over 5 years) to keep the shared server responsive. "
-                                 "Run CapitalLens locally for larger simulations.")
-    return clean(analysis.monte_carlo(_holdings(body.holdings), body.horizon_days, body.n_sims, body.method,
-                                      body.lookback_years, body.annual_return_override, body.annual_vol_override,
-                                      body.seed, body.initial_value))
+    n_sims, notice = body.n_sims, None
+    if get_settings().public_demo:
+        n_assets = len({h.ticker.upper() for h in body.holdings})
+        n_sims = _public_demo_paths(body.n_sims, body.horizon_days, n_assets)
+        if n_sims < body.n_sims:
+            notice = (f"Public demo: {n_sims:,} paths instead of the {body.n_sims:,} requested, so this run fits the shared "
+                      "server. Fewer paths make the tails (VaR, CVaR, 5th/95th percentiles) less precise; run CapitalLens "
+                      "locally for the full count.")
+    out = analysis.monte_carlo(_holdings(body.holdings), body.horizon_days, n_sims, body.method,
+                               body.lookback_years, body.annual_return_override, body.annual_vol_override,
+                               body.seed, body.initial_value)
+    out["notice"] = notice
+    return clean(out)
 
 
 # ------------------------------------------------------------------------- AI

@@ -4,6 +4,8 @@
 
 Built with Next.js + TypeScript on the front end and Python (FastAPI, NumPy, pandas, SciPy) on the back end. It runs fully offline in **demo mode**, with no paid APIs. Live fundamentals come from **SEC EDGAR**, and live prices from **Tiingo's** free tier.
 
+**Live demo: [capitallens.onrender.com](https://capitallens.onrender.com)**: no sign-up, fictional demo data, and a private sandbox for each visitor. It runs on a free server that sleeps when idle, so the first visit can take a minute or two to wake it. See [the public demo notes](#one-click-public-demo-on-render).
+
 > **Educational project, not investment advice.** Demo-mode companies are fictional, and every screen that shows their data carries a **DEMO DATA** label.
 
 ![Dashboard](docs/screenshots/dashboard.jpg)
@@ -457,7 +459,7 @@ To test live mode without keys or network access, `backend/tests/fake_upstream.p
 ## Testing
 
 ```bash
-cd backend && pytest          # 275 tests
+cd backend && pytest          # 277 tests
 ```
 
 ```bash
@@ -531,8 +533,9 @@ The frontend has one setting, `API_URL` (default `http://localhost:8000`), which
 What to expect on the free plan:
 - **Sleep:** the service stops after 15 minutes without visitors; the next visit wakes it, which takes a minute or two.
 - **Sandboxes are temporary:** the demo uses SQLite on the container's disk, which is wiped when the service sleeps or redeploys. Each visitor simply gets a fresh copy of the example portfolio and thesis.
-- **Smaller limits:** Monte Carlo runs are capped at 12.6 million path-days (for example 10,000 paths over five years) so one visitor cannot stall the shared server. Locally the full range is available.
-- **Macro data** still comes from the Treasury, NY Fed and BLS with no key, cached for 12 hours.
+- **A fraction of one CPU:** most pages respond in about a second, but the heaviest analyses (Monte Carlo, the momentum/value/dividend backtests, the optimizer's resampling test) take 15–50 seconds. The image runs NumPy single-threaded and the `/api` proxy allows two minutes, so they complete rather than time out.
+- **Monte Carlo is right-sized:** a run gets at most 10,000 paths × 252 days × 12 holdings of work. A longer horizon runs with fewer paths (5 years with 9 holdings: 2,600), and the page says so, because fewer paths make the tails less precise. Locally the full range is available.
+- **Macro data** still comes from the Treasury, NY Fed and BLS with no key, cached for 12 hours. BLS limits keyless requests per IP address, and a shared host's address often exhausts it, so CPI, core CPI and unemployment may show as unavailable (never estimated). Adding a free `FRED_API_KEY` as an environment variable on Render loads them, and the FRED-only series, from FRED instead.
 
 To try the same container locally: `docker build -f deploy/Dockerfile -t capitallens-demo .` then `docker run -p 3000:3000 capitallens-demo`.
 - **Images:**

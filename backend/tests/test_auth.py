@@ -245,10 +245,24 @@ def test_inactive_guests_are_purged(public_demo):
         assert c.get("/api/portfolios").status_code == 401  # the stale cookie no longer resolves
 
 
-def test_public_demo_caps_monte_carlo_size(public_demo):
+def test_public_demo_scales_monte_carlo_to_fit(public_demo):
+    from fastapi import HTTPException
+
+    from app.main import _public_demo_paths
     hold = [{"ticker": "NVTK", "shares": 10, "purchase_price": 100, "purchase_date": "2024-01-02"}]
     with browser() as c:
         big = c.post("/api/montecarlo", json={"holdings": hold, "n_sims": 50_000, "horizon_days": 2520})
-        assert big.status_code == 422 and "public demo" in big.json()["detail"]
-        ok = c.post("/api/montecarlo", json={"holdings": hold, "n_sims": 10_000, "horizon_days": 1260})
-        assert ok.status_code == 200, ok.text
+        assert big.status_code == 200, big.text
+        assert big.json()["inputs"]["n_sims"] == 12_000 and "12,000 paths instead of the 50,000" in big.json()["notice"]
+        ok = c.post("/api/montecarlo", json={"holdings": hold, "n_sims": 10_000, "horizon_days": 252}).json()
+        assert ok["inputs"]["n_sims"] == 10_000 and ok["notice"] is None
+    assert _public_demo_paths(10_000, 1260, 9) == 2_600          # 5-year horizon, 9 holdings
+    with pytest.raises(HTTPException):
+        _public_demo_paths(10_000, 2520, 13)                      # would need fewer than 1,000 paths
+
+
+def test_monte_carlo_is_not_reduced_outside_the_public_demo():
+    hold = [{"ticker": "NVTK", "shares": 10, "purchase_price": 100, "purchase_date": "2024-01-02"}]
+    with TestClient(app) as c:
+        r = c.post("/api/montecarlo", json={"holdings": hold, "n_sims": 20_000, "horizon_days": 1260}).json()
+        assert r["inputs"]["n_sims"] == 20_000 and r["notice"] is None

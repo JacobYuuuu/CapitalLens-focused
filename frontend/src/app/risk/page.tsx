@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { useEffect, useMemo, useState } from "react";
 import { Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { LegendDot, axisProps, gridProps, TipCard, tooltipStyle, useMounted } from "@/components/charts/common";
-import { Card, ErrorState, fieldCls, Loading, NumInput, PageHeader, PctInput, Segmented, Stat, StatGrid, Table } from "@/components/ui";
+import { Card, ErrorState, fieldCls, Loading, Notice, NumInput, PageHeader, PctInput, Segmented, Stat, StatGrid, Table } from "@/components/ui";
 import { api, type SavedPortfolio } from "@/lib/api";
 import { compact, pct, usd } from "@/lib/format";
 import { useLivePost, useLocalStorage } from "@/lib/hooks";
@@ -25,6 +25,8 @@ interface MC {
   fan_chart: { day: number; p5: number; p25: number; p50: number; p75: number; p95: number }[];
   histogram: { bin_start: number; bin_end: number; count: number }[];
   limitations: string[]; is_demo: boolean;
+  /** Set when the public demo ran fewer paths than requested. */
+  notice?: string | null;
 }
 type Method = "normal" | "student_t" | "bootstrap";
 const HORIZONS: { value: string; label: string; days: number }[] = [
@@ -105,6 +107,7 @@ export default function RiskPage() {
 
         <div className="min-w-0 space-y-3">
           {error && <ErrorState message={error} />}
+          {mc?.notice && <Notice tone="warn">{mc.notice}</Notice>}
           {!mc ? <Loading rows={8} label="Simulating 10,000 paths…" /> : (
             <div className={clsx("space-y-3 transition-opacity", loading && "opacity-70")}>
               <StatGrid className="grid-cols-2 md:grid-cols-4 2xl:grid-cols-7">

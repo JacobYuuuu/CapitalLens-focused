@@ -9,6 +9,11 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   output: "standalone",
   devIndicators: false,
+  experimental: {
+    // Heavy analyses (long backtests, optimizer resampling) can take well over 30 s on a small
+    // shared server such as the free public demo; allow 2 minutes before the /api proxy gives up.
+    proxyTimeout: 120_000,
+  },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${apiUrl}/api/:path*` }];
   },

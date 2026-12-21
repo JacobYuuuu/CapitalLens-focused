@@ -134,12 +134,20 @@ def _ratio(a, b, positive=True):
     return a / b
 
 
+PRICE_WINDOW = 400  # rows of price history handed to price_metrics (needs 253)
+
+
 def metrics_at(a: Asset, i: int, d: pd.Timestamp, bench_tr: pd.Series | None) -> dict:
     """Point-in-time metrics for one security at signal day ``d`` (row ``i`` of its aligned series)."""
-    tr = a.tr.iloc[: i + 1].dropna()
+    # price_metrics looks back at most a year (TRADING_DAYS + 1 prices), so a window of
+    # PRICE_WINDOW rows gives identical results without rescanning the whole history each date.
+    tr = a.tr.iloc[max(0, i + 1 - PRICE_WINDOW): i + 1].dropna()
+    if len(tr) <= screener.TRADING_DAYS + 1 and i + 1 > PRICE_WINDOW:  # many gaps: fall back to full history
+        tr = a.tr.iloc[: i + 1].dropna()
     price = a.close.iloc[i]
     out: dict = {"ticker": a.ticker, "price": price}
-    out.update(screener.price_metrics(tr, None if bench_tr is None else bench_tr.loc[:d]))
+    bench = None if bench_tr is None else bench_tr.loc[tr.index[0] if len(tr) else d: d]
+    out.update(screener.price_metrics(tr, bench))
     # dividends paid in the last 365 days, restated into today's share terms
     upto = lambda x: x[pd.DatetimeIndex(x.index) <= d] if len(x) else x  # noqa: E731
     out["dividend_yield"] = screener.ttm_dividend_yield(upto(a.dividends), upto(a.splits), price, d)

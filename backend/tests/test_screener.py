@@ -109,3 +109,47 @@ def test_screener_export_xlsx():
     assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
     ws = load_workbook(BytesIO(r.content)).active
     assert ws["B5"].value == 12.5 and ws["B6"].value is None
+
+
+def _price_metrics_pandas(tr_index, bench_tr_index):
+    """The original pandas implementation, kept as the reference for the NumPy version."""
+    import numpy as np
+    import pandas as pd
+    s = tr_index.dropna()
+    out = {"volatility": None, "beta": None, "momentum_12_1": None, "return_6m": None, "return_1y": None}
+    if len(s) < 30:
+        return out
+    r = s.pct_change(fill_method=None).dropna().iloc[-252:]
+    if len(r) >= 60:
+        out["volatility"] = float(r.std(ddof=1) * np.sqrt(252))
+    if bench_tr_index is not None:
+        b = bench_tr_index.pct_change(fill_method=None).dropna()
+        df = pd.concat([r, b], axis=1, keys=["a", "b"], join="inner").dropna()
+        if len(df) >= 60 and df["b"].var(ddof=1) > 0:
+            out["beta"] = float(np.cov(df["a"], df["b"], ddof=1)[0, 1] / df["b"].var(ddof=1))
+    if len(s) > 252:
+        out["momentum_12_1"] = float(s.iloc[-22] / s.iloc[-253] - 1)
+        out["return_1y"] = float(s.iloc[-1] / s.iloc[-253] - 1)
+    if len(s) > 126:
+        out["return_6m"] = float(s.iloc[-1] / s.iloc[-127] - 1)
+    return out
+
+
+def test_price_metrics_matches_pandas_reference():
+    import numpy as np
+    import pandas as pd
+    from app.finance.screener import price_metrics
+    rng = np.random.default_rng(7)
+    dates = pd.bdate_range("2021-01-01", periods=420)
+    for n, gaps, bench_gaps in [(420, 0, 0), (420, 15, 9), (200, 5, 0), (40, 0, 3), (25, 0, 0)]:
+        a = pd.Series(100 * np.cumprod(1 + rng.normal(0.0005, 0.02, n)), index=dates[-n:])
+        b = pd.Series(100 * np.cumprod(1 + rng.normal(0.0004, 0.01, 420)), index=dates)
+        a.iloc[rng.choice(n, gaps, replace=False)] = np.nan
+        b.iloc[rng.choice(420, bench_gaps, replace=False)] = np.nan
+        for bench in (b, None, b.iloc[::2]):
+            got, want = price_metrics(a, bench), _price_metrics_pandas(a, bench)
+            assert got.keys() == want.keys()
+            for k in want:
+                assert (got[k] is None) == (want[k] is None), (n, k)
+                if want[k] is not None:
+                    assert got[k] == pytest.approx(want[k], rel=1e-12), (n, k)

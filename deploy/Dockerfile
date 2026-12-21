@@ -19,6 +19,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 MPLCONFIGDIR
     NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 \
     PUBLIC_DEMO=true SESSION_COOKIE_SECURE=true LIVE_DATA_ENABLED=false \
     DATABASE_URL=sqlite:////app/data/capitallens.db PORT=3000
+# Free plans give a fraction of one CPU but report the host's core count; one maths thread
+# avoids OpenBLAS threads fighting over that slice (measured: about 2x faster).
+ENV OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 WORKDIR /app
 COPY backend/requirements.txt api/requirements.txt
 RUN pip install -r api/requirements.txt
