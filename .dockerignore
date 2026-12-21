@@ -1,0 +1,15 @@
+# Build context for deploy/Dockerfile (repository root). Never send secrets or local state.
+**/.env
+**/.env.*
+!**/.env.example
+**/*.db
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/node_modules
+**/.next
+**/coverage
+**/*.tsbuildinfo
+.git
+docs
+backend/tests

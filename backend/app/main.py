@@ -278,8 +278,17 @@ class MonteCarloBody(BaseModel):
     seed: int | None = 42
 
 
+# A public demo runs on a small shared server, so one visitor's 50,000-path, 10-year run must not
+# stall everyone else. Locally the full range in MonteCarloBody stays available.
+PUBLIC_DEMO_MC_PATH_DAYS = 10_000 * 1260
+
+
 @app.post("/api/montecarlo")
 def montecarlo(body: MonteCarloBody):
+    if get_settings().public_demo and body.n_sims * body.horizon_days > PUBLIC_DEMO_MC_PATH_DAYS:
+        raise HTTPException(422, "The public demo limits simulations × horizon to 12.6 million path-days "
+                                 "(for example 10,000 paths over 5 years) to keep the shared server responsive. "
+                                 "Run CapitalLens locally for larger simulations.")
     return clean(analysis.monte_carlo(_holdings(body.holdings), body.horizon_days, body.n_sims, body.method,
                                       body.lookback_years, body.annual_return_override, body.annual_vol_override,
                                       body.seed, body.initial_value))

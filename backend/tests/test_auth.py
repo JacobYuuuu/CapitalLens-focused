@@ -243,3 +243,12 @@ def test_inactive_guests_are_purged(public_demo):
             assert s.get(UserRecord, uid) is None
             assert s.query(PortfolioRecord).filter(PortfolioRecord.owner_id == uid).count() == 0
         assert c.get("/api/portfolios").status_code == 401  # the stale cookie no longer resolves
+
+
+def test_public_demo_caps_monte_carlo_size(public_demo):
+    hold = [{"ticker": "NVTK", "shares": 10, "purchase_price": 100, "purchase_date": "2024-01-02"}]
+    with browser() as c:
+        big = c.post("/api/montecarlo", json={"holdings": hold, "n_sims": 50_000, "horizon_days": 2520})
+        assert big.status_code == 422 and "public demo" in big.json()["detail"]
+        ok = c.post("/api/montecarlo", json={"holdings": hold, "n_sims": 10_000, "horizon_days": 1260})
+        assert ok.status_code == 200, ok.text

@@ -457,7 +457,7 @@ To test live mode without keys or network access, `backend/tests/fake_upstream.p
 ## Testing
 
 ```bash
-cd backend && pytest          # 274 tests
+cd backend && pytest          # 275 tests
 ```
 
 ```bash
@@ -518,7 +518,23 @@ The frontend has one setting, `API_URL` (default `http://localhost:8000`), which
 - **Managed platforms:**
   - Deploy `backend/` as a container (Render, Fly.io, Cloud Run, ECS) with a managed PostgreSQL `DATABASE_URL`.
   - Deploy `frontend/` as a container, or to any Node host, with `API_URL` set at build time to the backend's internal URL.
-- **Public demo for recruiters:** deploy as above with `PUBLIC_DEMO=true` and `SESSION_COOKIE_SECURE=true` (and no API keys at all, since they would not be used). Visitors each get a sandbox on the fictional demo universe, so nothing they do affects anyone else or costs anything.
+- **Public demo for recruiters:** deploy with `PUBLIC_DEMO=true` and `SESSION_COOKIE_SECURE=true` (and no API keys at all, since they would not be used). Visitors each get a sandbox on the fictional demo universe, so nothing they do affects anyone else or costs anything.
+
+### One-click public demo on Render
+
+[`deploy/Dockerfile`](deploy/Dockerfile) packs the API and the web app into a single container (FastAPI on an internal port, Next.js on the platform's `$PORT`, run by [`deploy/start.sh`](deploy/start.sh)), and [`render.yaml`](render.yaml) describes it as one free Render web service. The image sets `PUBLIC_DEMO=true`, `SESSION_COOKIE_SECURE=true` and `LIVE_DATA_ENABLED=false` and needs no secrets, so it is safe to expose.
+
+1. Sign in at [render.com](https://render.com) with GitHub.
+2. **New → Blueprint**, pick this repository, then **Apply**. Render builds the image and gives the service an `https://<name>.onrender.com` address.
+3. Every push to `main` redeploys it.
+
+What to expect on the free plan:
+- **Sleep:** the service stops after 15 minutes without visitors; the next visit wakes it, which takes a minute or two.
+- **Sandboxes are temporary:** the demo uses SQLite on the container's disk, which is wiped when the service sleeps or redeploys. Each visitor simply gets a fresh copy of the example portfolio and thesis.
+- **Smaller limits:** Monte Carlo runs are capped at 12.6 million path-days (for example 10,000 paths over five years) so one visitor cannot stall the shared server. Locally the full range is available.
+- **Macro data** still comes from the Treasury, NY Fed and BLS with no key, cached for 12 hours.
+
+To try the same container locally: `docker build -f deploy/Dockerfile -t capitallens-demo .` then `docker run -p 3000:3000 capitallens-demo`.
 - **Images:**
   - **Backend:** Python 3.13-slim, non-root user, health check on `/api/health`, matplotlib font cache warmed at build.
   - **Frontend:** Next.js `standalone` output on node:22-alpine, non-root user.
@@ -563,8 +579,10 @@ capitallens/
 │   ├── src/lib/                 # API client, hooks (live recalculation, storage), formatters
 │   ├── src/__tests__/           # Vitest suite
 │   └── Dockerfile
+├── deploy/                      # single-container public demo image + start script
 ├── docs/screenshots/
-└── docker-compose.yml
+├── docker-compose.yml
+└── render.yaml                  # Render Blueprint for the public demo
 ```
 
 ---

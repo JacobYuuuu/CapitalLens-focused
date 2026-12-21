@@ -227,8 +227,11 @@ def ohlcv(ticker: str, start: str | None = None) -> dict:
     f["sma200"] = f["close"].rolling(200).mean()
     if start:
         f = f[f.index >= pd.Timestamp(start)]
-    rows = [{"date": d.date().isoformat(), **{k: (None if pd.isna(v) else round(float(v), 4)) for k, v in r.items()}}
-            for d, r in f.iterrows()]
+    # Vectorised (no iterrows): this is the largest payload on the dashboard.
+    out = f.astype(float).round(4)
+    out = out.astype(object).where(out.notna(), None)
+    out.insert(0, "date", [d.date().isoformat() for d in f.index])
+    rows = out.to_dict("records")
     return {"ticker": ticker.upper(), "rows": rows, "adjustment": "split-adjusted (not dividend-adjusted)",
             "splits": [{"date": d.date().isoformat(), "ratio": float(r)} for d, r in p["splits"].items()],
             "is_demo": is_demo(ticker), "source": p["source"]}

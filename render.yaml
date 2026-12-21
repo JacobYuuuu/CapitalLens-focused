@@ -1,0 +1,12 @@
+# Render Blueprint for the CapitalLens public demo (render.com -> New -> Blueprint -> this repo).
+# One free web service built from deploy/Dockerfile. It needs no API keys or secrets: the image
+# sets PUBLIC_DEMO=true, so it serves only the fictional demonstration data.
+services:
+  - type: web
+    name: capitallens
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
