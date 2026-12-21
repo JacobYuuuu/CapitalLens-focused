@@ -488,3 +488,23 @@ def options_implied_vol(body: ImpliedVolBody):
         return clean(options_desk.implied(body))
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
+
+
+# ---------------------------------------------------------------------------- factor analysis
+class FactorBody(BaseModel):
+    tickers: list[str] = Field(default_factory=list, max_length=25)
+    holdings: list[HoldingIn] = Field(default_factory=list, max_length=50)
+    label: str | None = Field(default=None, max_length=120)
+    model: Literal["capm", "ff3", "carhart", "ff5", "ff6"] = "ff5"
+    frequency: Literal["daily", "monthly"] = "daily"
+    lookback_years: float = Field(default=3, ge=1, le=10)
+    rolling_window: int | None = Field(default=None, ge=12, le=756)
+
+
+@app.post("/api/factors")
+def factor_exposures(body: FactorBody):
+    from . import factor_analysis
+    try:
+        return clean(factor_analysis.run(body.model_dump()))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
