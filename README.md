@@ -47,6 +47,10 @@ Built with Next.js + TypeScript on the front end and Python (FastAPI, NumPy, pan
 | **Options analytics** | Black-Scholes-Merton prices and all five Greeks for 13 strategies (long calls and puts, covered call, protective put, bull/bear call and put spreads, straddle, strangle, collar, iron condor) or custom legs. Payoff at expiry and today, exact break-evens, max profit and loss (with unbounded flagged), risk-neutral probability of profit, time decay, and an implied-volatility solver. Spot, volatility and dividend yield default to the underlying's own data; every price is labelled theoretical. |
 | **Monte Carlo risk** | 10,000 correlated paths (multivariate normal, Student-t ν=5, or historical bootstrap) with adjustable horizon, lookback, seed and return/volatility overrides. Shows a fan chart, the terminal distribution, VaR and CVaR at 95% and 99%, a percentile table and the model's limitations. |
 | **AI research assistant** | Summaries, ratio explanations, trend analysis, valuation walkthroughs, risk screens, comparisons and full equity-research reports. All of it is built from retrieved data with `[S#]` citations and a grounding check on every number. Runs with Claude when an API key is set, otherwise with a deterministic rule-based analyst. |
+| **Three-statement model** | An integrated income statement, balance sheet and cash flow: five years of history from the filings and a five-year forecast driven by growth, margins, working-capital days, a depreciation schedule (percentage of revenue or straight-line by capex vintage), a debt schedule with an automatic revolver, interest on average balances (solved iteratively), dividends and buybacks. The balance sheet and cash reconciliation are checked every year. One click sends the projected cash flows to the DCF page. |
+| **LBO model** | Sources and uses, up to four debt tranches with mandatory amortization and a cash sweep, a revolver for shortfalls, sponsor equity, exit equity, IRR and MOIC, a value-creation bridge, entry × exit multiple sensitivity grids for IRR and MOIC, and the maximum entry multiple that still earns the target IRR (the "LBO floor"). Validation checks and warnings for leverage, coverage and revolver use. |
+| **M&A model** | Purchase price and premium, cash/stock mix, acquirer cash and new debt, advisory and financing fees, synergies with a phase-in and integration costs, a simplified purchase price allocation (intangibles and goodwill), adjusted and reported pro forma EPS with accretion/dilution and break-even synergies, contribution vs ownership, pro forma leverage, and premium × stock-mix and synergy × premium sensitivities. |
+| **FP&A workspace** | Budget vs actual for the month, quarter or year to date with favorable/unfavorable and material flags, an operating profit variance waterfall, department spending and headcount, monthly KPI tracking, rolling forecasts (run-rate, trend, budget × attainment, budget) with an out-of-sample accuracy check, a driver-based plan (customers × revenue per customer, headcount × cost per FTE) with upside/downside scenarios, CSV/Excel uploads with row-level validation, and Excel/PDF monthly management reports. Ships with a fictional demo company. |
 | **Reports** | A PDF report (ReportLab + matplotlib) and an Excel workbook whose DCF sheet uses **live Excel formulas** (blue inputs, black formulas). A test checks that its result matches the Python engine. |
 
 | | |
@@ -111,6 +115,10 @@ Everything below works straight after start-up, using the demo universe as of **
 14. **Factor Analysis**: run the example portfolio through *FF5 + momentum* and compare R² with CAPM in the model table.
 15. **Options**: pick *Iron condor* on NVTK, then drag the days-to-expiry slider to watch the curve converge on the payoff at expiry. Type a market price into the implied-volatility solver.
 16. **Thesis Builder**: open the NVTK example (a Hold, with a weighted target below the price). Create a thesis for another company, import its DCF and comps, fill the targets from the DCF cases, and save. Each save adds a version to the history.
+17. **Three-Statement Model**: check that the balance sheet balances every year, raise year-1 growth, then click *Send cash flows to DCF*: the DCF page opens with the same projections and the same value per share.
+18. **LBO Model**: on NVTK, raise the exit multiple and watch IRR and the value-creation bridge move; the grids show IRR and MOIC for every entry and exit multiple, and the notice gives the highest price a sponsor could pay for a 20% IRR.
+19. **M&A Model**: NVTK buying ACLD at a 30% premium is heavily dilutive because ACLD's offer P/E (57.5x) is twice NVTK's; switch the target to SLVN and the deal becomes accretive. The formulas panel explains both with the P/E and cost-of-debt rules.
+20. **FP&A Workspace**: the fictional Lumen Ridge Software is 529 behind its year-to-date operating profit budget, mostly from hosting costs. Open *Rolling forecast* to compare methods and their past accuracy, try the *Driver plan* scenarios, then download the monthly management report as Excel or PDF.
 
 ---
 
@@ -376,16 +384,46 @@ To test live mode without keys or network access, `backend/tests/fake_upstream.p
    - **Without a key:** a deterministic rule-based analyst writes the same sections from templates and computed signals, so it cannot invent figures. Its risk screens are explicit thresholds, such as D/E > 1.5x, coverage < 5x, three-year margin compression > 2 pp, or a price more than 20% above the base-case DCF value.
 3. **Verify.** Every number in the answer is matched (±1.5%, at ×1, ×100 or ÷1000 scaling) against the retrieved data. Unmatched numbers are listed in the UI as *"may be derived calculations, verify before use."*
 
+### Three-statement model (`finance/three_statement.py`, `statement_model.py`)
+
+- **Mapping:** the last reported year is mapped onto the model's lines; amounts the template does not name go into "other" lines and equity is total assets less total liabilities, so the opening balance sheet balances exactly.
+- **Defaults** follow the DCF page's assumptions (growth, the EBIT margin path, D&A, capex, tax), so an untouched model sent to the DCF gives the same value (NVTK $138.73 vs $138.62; the gap is working capital, which the three-statement model schedules by days rather than as a share of revenue growth).
+- **Hand-off:** the DCF receives growth, EBIT margin, D&A and capex as % of revenue, the tax rate, ΔNWC as ΣΔNWC ÷ (revenue₅ − revenue₀), net debt and shares.
+- **Tests** (`tests/test_three_statement.py`): a one-year model by hand, average-balance interest against its closed form, revolver draws and repayments, depreciation by vintage, 25 random assumption sets that must all balance, an exact DCF hand-off, and every demo company's opening balance sheet.
+
+### LBO (`finance/lbo.py`, `lbo_model.py`)
+
+- **Defaults:** entry at a 25% premium to today's market value, exit at the entry multiple, operations from the DCF defaults (EBITDA margin = EBIT margin + D&A), a term loan of 3.0x EBITDA at the risk-free rate + 3.75% with 1% amortization and a sweep, senior notes of 2.0x at + 5.25%, and a revolver at + 3.25%.
+- **IRR** solves NPV = 0 for the sponsor's cash flows by bisection; with one investment and one exit it equals MOIC^(1/N) − 1, which the tests check.
+- **Maximum entry multiple:** bisection on the entry multiple for the target IRR, starting above the multiple where the sponsor's equity would be zero.
+- **Tests** (`tests/test_lbo.py`): a one-year deal by hand, IRR and average-interest closed forms, revolver behaviour, 20 random deals whose sources, uses and bridge must tie, monotonic sensitivities and the target-IRR search.
+
+### M&A (`finance/merger.py`, `merger_model.py`)
+
+- **Funding:** stock consideration = equity price × % stock ÷ acquirer price in new shares; the cash part plus advisory fees comes first from the acquirer's available cash, then from new debt grossed up for financing fees.
+- **Pro forma NI** = acquirer NI + target NI + (synergies − interest on new debt − interest forgone on cash − financing fee amortization − intangible amortization) × (1 − tax). *Adjusted* EPS excludes one-time integration costs; *reported* EPS includes them.
+- **Break-even synergies** = (standalone EPS × pro forma shares − acquirer NI − target NI) ÷ (1 − tax) + the pre-tax financing and amortization costs.
+- **Defaults:** each company's last fiscal-year net income grown with its DCF revenue growth (constant net margin, labelled as an assumption, not consensus), a 30% premium, half stock, debt at the risk-free rate + 2%, synergies of 2.5% of target revenue, and the acquirer's first default peer as the target.
+- **Tests** (`tests/test_merger.py`): a hand-worked deal, the textbook rules (an all-stock deal is accretive exactly when the offer P/E is below the acquirer's P/E; an all-debt deal exactly when the target's earnings yield beats the after-tax cost of debt) on 40 random cases each, break-even synergies giving zero accretion, and the warnings.
+
+### FP&A (`finance/fpa.py`, `fpa_workspace.py`)
+
+- **Data:** one long table (month, scenario, category, department, line item, amount). Uploads accept common column names and category spellings, accounting negatives and Excel dates; rows that cannot be read are listed by row number and nothing is saved.
+- **Variance** = actual − budget. Revenue above budget and costs below budget are favorable; each line's profit impact (revenue: variance, costs: −variance) sums exactly from budget to actual operating profit, which is the waterfall. A variance is *material* above 5% of budget and 0.5% of budgeted revenue.
+- **Rolling forecast:** run-rate (mean of the last N months), trend (least squares over at least six months), budget × year-to-date attainment, or the budget itself; full-year outlook = YTD actual + forecast for the remaining months. The accuracy table forecasts the last three closed months from the months before them with each method.
+- **Driver plan:** customers_t = customers_{t−1} × (1 − churn) + new; recurring revenue = average customers × revenue per customer; headcount_t = headcount_{t−1} × (1 − attrition ÷ 12) + hires; personnel = average headcount × cost per FTE ÷ 12. Defaults come from the last three to six closed months; 12% attrition is an assumption and is labelled as one.
+- **Tests** (`tests/test_fpa.py`): variances, favorability and the waterfall by hand; upload parsing and error messages; each forecast method against its closed form; the driver model by hand; the API including CSV and Excel uploads; and the exported workbook's live variance formulas.
+
 ---
 
 ## Testing
 
 ```bash
-cd backend && pytest          # 155 tests
+cd backend && pytest          # 247 tests
 ```
 
 ```bash
-cd frontend && npm test       # 35 tests (Vitest + Testing Library)
+cd frontend && npm test       # 38 tests (Vitest + Testing Library)
 ```
 
 ```bash
@@ -449,7 +487,7 @@ capitallens/
 │   ├── app/
 │   │   ├── main.py              # FastAPI routes, error mapping, seeding
 │   │   ├── config.py            # env-based settings
-│   │   ├── db.py                # SQLAlchemy models: portfolios, theses and revisions, API cache
+│   │   ├── db.py                # SQLAlchemy models: portfolios, theses and revisions, FP&A datasets, API cache
 │   │   ├── analysis.py          # orchestration: research, DCF defaults, comps, portfolio, MC
 │   │   ├── screening.py         # screener universe rows and Excel export
 │   │   ├── backtesting.py       # backtest loading, disclosures
@@ -458,14 +496,18 @@ capitallens/
 │   │   ├── factor_analysis.py   # factor regressions for companies and portfolios
 │   │   ├── options_desk.py      # option defaults from market data, strategy runs
 │   │   ├── theses.py            # thesis storage, revisions, DCF/comps imports, export
+│   │   ├── statement_model.py   # three-statement defaults, runs and the DCF hand-off check
+│   │   ├── lbo_model.py         # LBO defaults from company data, sensitivities, target IRR
+│   │   ├── merger_model.py      # M&A defaults for two companies, sensitivities
+│   │   ├── fpa_workspace.py     # FP&A demo company, uploads, driver defaults, management reports
 │   │   ├── data/                # demo generator, SEC/Tiingo clients, macro (Treasury/NY Fed/BLS/FRED), earnings, French factors, rate limiter, routing service
-│   │   ├── finance/             # ratios, wacc, dcf, comps, timeseries, portfolio, montecarlo, screener, backtest, optimize, earnings, factors, options
+│   │   ├── finance/             # ratios, wacc, dcf, comps, timeseries, portfolio, montecarlo, screener, backtest, optimize, earnings, factors, options, three_statement, lbo, merger, fpa
 │   │   ├── ai/                  # retrieval context + assistant (LLM and rule-based) + grounding
 │   │   └── reports/             # report data builder, PDF, Excel (live formulas)
 │   ├── tests/                   # pytest suite
 │   └── Dockerfile
 ├── frontend/
-│   ├── src/app/                 # pages: dashboard, screener, macro, research, dcf, comps, earnings, thesis, assistant, backtest, factors, risk, options, portfolio, optimizer, reports
+│   ├── src/app/                 # pages: dashboard, screener, macro, research, dcf, comps, earnings, thesis, assistant, backtest, factors, risk, options, model, lbo, merger, fpa, portfolio, optimizer, reports
 │   ├── src/components/          # shell, UI kit, charts (candles, heatmap), markdown, ticker search
 │   ├── src/lib/                 # API client, hooks (live recalculation, storage), formatters
 │   ├── src/__tests__/           # Vitest suite
@@ -491,8 +533,9 @@ capitallens/
 9. Docker, documentation and screenshots.
 10. Stock screener, macro dashboard, strategy backtester and portfolio optimizer, with the sidebar grouped into Markets, Equity Research, Quantitative Analytics, Portfolio Management and Reports.
 11. Earnings center, investment thesis builder, factor analysis and options analytics.
+12. Corporate finance: three-statement model with a DCF hand-off, LBO model, M&A accretion/dilution model and the FP&A workspace.
 
-**Planned next** (from the expansion brief, not yet built): three-statement model, FP&A workspace, M&A and LBO models, then the product improvements (customizable dashboards, alerts, glossary, onboarding, accounts).
+**Planned next** (from the expansion brief, not yet built): the product improvements (customizable dashboards, saved models and scenarios, a company comparison workspace, model revision history, a glossary, keyboard shortcuts, alerts, onboarding and optional accounts).
 
 **Other ideas:**
 
@@ -518,6 +561,9 @@ capitallens/
 - **Earnings** have no analyst estimates, guidance or transcripts (licensed data), so "surprise" is against a statistical model, not consensus. Next release dates are projections.
 - **Factor analysis** in demo mode uses factors built from the 13 demo stocks themselves, which overstates how well the models fit. Live mode uses the published French factors, which lag by a month or two.
 - **Options** are theoretical European prices with one constant volatility; no option-chain data is used, and early exercise of American options is ignored.
+- **Three-statement model** uses a simplified template: no loss carry-forwards, leases, minority interests or pensions, and banks and insurers do not fit it.
+- **LBO and M&A** models are illustrative: purchase accounting is simplified (no asset write-ups or deferred taxes), new debt is held at a fixed rate, and the M&A standalone forecasts are model assumptions rather than analyst consensus.
+- **FP&A** handles one budget year at a time and a single currency; forecasts beyond the budget year reuse that year's monthly plan, and the demo company is fictional.
 - **Monte Carlo** assumes stationary returns and constant correlations. Correlations rise in crises, so tail risk is likely understated.
 - **The AI assistant** is limited to the retrieved data. Its grounding check catches unsupported numbers, not flawed reasoning. Always review its output.
 - **Not investment advice.** CapitalLens is a student portfolio project for learning and demonstration.
