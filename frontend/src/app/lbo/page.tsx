@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Heatmap } from "@/components/charts/Heatmap";
 import { axisProps, gridProps, textTick, TipCard, useMounted } from "@/components/charts/common";
+import { SavedModels } from "@/components/SavedModels";
 import { useWorkspace } from "@/components/Workspace";
 import { Button, Card, ErrorState, Formula, Loading, Notice, NumInput, PageHeader, PctInput, Segmented, SourceTag, Stat, StatGrid } from "@/components/ui";
 import type { Source } from "@/lib/api";
@@ -76,6 +77,8 @@ export default function LboPage() {
         meta={<SourceTag source={c.source} period={`FY${c.fiscal_year} EBITDA ${fin(c.ebitda, 0)}m`} />}
         description="A hypothetical take-private: sources and uses, debt schedule with mandatory amortization, a cash sweep and a revolver, and sponsor returns with entry × exit sensitivities.">
         {loading && <span className="text-[11px] text-muted">Recalculating…</span>}
+        <SavedModels kind="lbo" ticker={ticker} content={{ assumptions: a, target_irr: target }}
+          onLoad={(c: { assumptions: LboA; target_irr: number }) => { setA(c.assumptions); setTarget(c.target_irr); }} />
         <Button variant="outline" size="sm" onClick={() => setA(d.assumptions)}><RotateCcw size={13} /> Reset to defaults</Button>
       </PageHeader>
 

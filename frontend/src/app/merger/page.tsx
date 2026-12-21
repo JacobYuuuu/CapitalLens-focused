@@ -3,6 +3,7 @@ import clsx from "clsx";
 import { ArrowLeftRight, RotateCcw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Heatmap } from "@/components/charts/Heatmap";
+import { SavedModels } from "@/components/SavedModels";
 import { useWorkspace } from "@/components/Workspace";
 import { Badge, Button, Card, ErrorState, Formula, Loading, Notice, NumInput, PageHeader, PctInput, SourceTag, Stat, StatGrid } from "@/components/ui";
 import type { Source } from "@/lib/api";
@@ -99,6 +100,7 @@ export default function MergerPage() {
         description="A hypothetical acquisition: purchase price and funding, a simplified purchase price allocation, and pro forma EPS accretion or dilution with break-even synergies.">
         {loading && <span className="text-[11px] text-muted">Recalculating…</span>}
         {picker}
+        <SavedModels kind="merger" ticker={ticker} content={{ assumptions: a }} onLoad={(c: { assumptions: MA }) => setA(c.assumptions)} />
         <Button variant="outline" size="sm" onClick={() => setA(d.assumptions)}><RotateCcw size={13} /> Reset to defaults</Button>
       </PageHeader>
 

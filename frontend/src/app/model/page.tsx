@@ -3,6 +3,7 @@ import clsx from "clsx";
 import { ArrowRight, Check, RotateCcw, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { SavedModels } from "@/components/SavedModels";
 import { useWorkspace } from "@/components/Workspace";
 import { Button, Card, ErrorState, Loading, Notice, NumInput, PageHeader, PctInput, Segmented, SourceTag, Stat, StatGrid } from "@/components/ui";
 import type { Num } from "@/lib/api";
@@ -182,10 +183,12 @@ export default function ModelPage() {
   const [a, setA] = useState<Model3Assumptions | null>(null);
   const [tab, setTab] = useState<"is" | "bs" | "cf" | "sch" | "dcf">("is");
   const [loadedFrom, setLoadedFrom] = useState<Model3Defaults | null>(null);
-  if (d !== loadedFrom) { setLoadedFrom(d); setA(d ? (typeof window !== "undefined" ? restore(ticker, d) : d.assumptions) : null); }
+  // A loaded saved model keeps the discount rate it was saved with; null = the current default WACC.
+  const [savedWacc, setSavedWacc] = useState<Model3Defaults["wacc"] | null>(null);
+  if (d !== loadedFrom) { setLoadedFrom(d); setSavedWacc(null); setA(d ? (typeof window !== "undefined" ? restore(ticker, d) : d.assumptions) : null); }
 
   useEffect(() => { if (a && d) sessionStorage.setItem(STORE(ticker), JSON.stringify(a)); }, [a, d, ticker]);
-  const body = useMemo(() => (a && d ? { ticker, assumptions: a, wacc: d.wacc } : null), [a, d, ticker]);
+  const body = useMemo(() => (a && d ? { ticker, assumptions: a, wacc: savedWacc ?? d.wacc } : null), [a, d, ticker, savedWacc]);
   const { data: out, error, loading } = useLivePost<Model3Out>("/model3", body, 250);
 
   if (dErr) return <><PageHeader title={`Three-statement model · ${ticker}`} /><ErrorState message={dErr} onRetry={reload} /></>;
@@ -212,7 +215,9 @@ export default function ModelPage() {
         meta={<SourceTag source={d.source} period={`opening balance sheet FY${d.base.year}`} />}
         description="Linked income statement, balance sheet and cash flow with working-capital, depreciation, debt and equity schedules. Every change recalculates all three statements.">
         {loading && <span className="text-[11px] text-muted">Recalculating…</span>}
-        <Button variant="outline" size="sm" onClick={() => setA(d.assumptions)}><RotateCcw size={13} /> Reset to defaults</Button>
+        <SavedModels kind="model3" ticker={ticker} content={{ assumptions: a, wacc: savedWacc ?? d.wacc }}
+          onLoad={(c: { assumptions: Model3Assumptions; wacc: Model3Defaults["wacc"] }) => { setA(c.assumptions); setSavedWacc(c.wacc); }} />
+        <Button variant="outline" size="sm" onClick={() => { setA(d.assumptions); setSavedWacc(null); }}><RotateCcw size={13} /> Reset to defaults</Button>
         <Button size="sm" onClick={sendToDcf} disabled={!out || !!error}>Send cash flows to DCF <ArrowRight size={13} /></Button>
       </PageHeader>
 

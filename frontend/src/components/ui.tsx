@@ -166,6 +166,9 @@ const inputCls = "num w-full rounded-[4px] border border-line bg-panel-2 py-1 te
 /** Numeric input that edits a fraction as a percentage (e.g. 0.12 <-> "12.0"). */
 export function PctInput({ value, onChange, step = 0.5, min, max, ariaLabel, className, compact }: { value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; ariaLabel?: string; className?: string; compact?: boolean }) {
   const [draft, setDraft] = useState<string | null>(null);
+  // Drop a half-typed draft when the value is changed from outside (reset, load, restore).
+  const [seen, setSeen] = useState(value);
+  if (value !== seen) { setSeen(value); if (draft !== null && parseFloat(draft) / 100 !== value) setDraft(null); }
   const shown = draft ?? (value * 100).toFixed(2).replace(/\.?0+$/, "");
   return (
     <div className={clsx("relative", className)}>
@@ -181,6 +184,8 @@ export function PctInput({ value, onChange, step = 0.5, min, max, ariaLabel, cla
 
 export function NumInput({ value, onChange, step = 1, suffix, ariaLabel, className, min }: { value: number; onChange: (v: number) => void; step?: number; suffix?: string; ariaLabel?: string; className?: string; min?: number }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const [seen, setSeen] = useState(value);
+  if (value !== seen) { setSeen(value); if (draft !== null && parseFloat(draft) !== value) setDraft(null); }
   return (
     <div className={clsx("relative", className)}>
       <input aria-label={ariaLabel} type="number" step={step} min={min} value={draft ?? String(Math.round(value * 1e4) / 1e4)}

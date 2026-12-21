@@ -6,6 +6,7 @@ import { Bar, BarChart, CartesianGrid, Cell, LabelList, ReferenceLine, Responsiv
 import { Heatmap } from "@/components/charts/Heatmap";
 import { axisProps, gridProps, SERIES, textTick, tooltipStyle, useMounted } from "@/components/charts/common";
 import { Button, Card, Delta, ErrorState, Formula, Loading, Notice, NumInput, PageHeader, PctInput, Segmented, SourceTag, Stat, StatGrid, Table } from "@/components/ui";
+import { SavedModels } from "@/components/SavedModels";
 import { useWorkspace } from "@/components/Workspace";
 import type { Source } from "@/lib/api";
 import { useApi, useLivePost } from "@/lib/hooks";
@@ -104,6 +105,8 @@ export default function DcfPage() {
         meta={<SourceTag source={d.source} period={`base year FY${a.base_year}`} />}
         description="Unlevered free cash flow, CAPM-based WACC. Outputs recalculate as you edit; click any projection row or ƒ link for the arithmetic.">
         {loading && <span className="text-[11px] text-muted">Recalculating…</span>}
+        <SavedModels kind="dcf" ticker={ticker} content={{ assumptions: a, wacc_inputs: w, use_calc_wacc: useCalcWacc, scenarios: scen }}
+          onLoad={(c: { assumptions: Assumptions; wacc_inputs: WaccInputs; use_calc_wacc: boolean; scenarios: Scenario[] }) => { setA(c.assumptions); setW(c.wacc_inputs); setUseCalcWacc(c.use_calc_wacc); setScen(c.scenarios); setImported(null); }} />
         <Button variant="outline" size="sm" onClick={() => reset()}><RotateCcw size={13} /> Reset to defaults</Button>
       </PageHeader>
 

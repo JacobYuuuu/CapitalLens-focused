@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from . import analysis
+from .auth import current_owner
 from .ai import assistant
 from .config import get_settings
 from .data import demo, service
@@ -815,3 +816,81 @@ def fpa_report(ds: str, fmt: Literal["xlsx", "pdf"], month: str | None = None, s
         raise HTTPException(422, str(e)) from e
     slug = "".join(ch if ch.isalnum() else "-" for ch in meta["name"].lower()).strip("-")
     return Response(data, media_type=mt, headers={"Content-Disposition": f'attachment; filename="capitallens-{slug}-{m}.{fmt}"'})
+
+
+# ------------------------------------------------------------------ saved models
+class SavedModelCreate(BaseModel):
+    kind: Literal["dcf", "model3", "lbo", "merger"]
+    ticker: str
+    name: str
+    content: dict
+    note: str = ""
+
+
+class SavedModelSave(BaseModel):
+    content: dict
+    note: str = ""
+    name: str | None = None
+
+
+def _saved(s: Session, owner, mid: int):
+    from . import saved_models
+    try:
+        return saved_models.get(s, owner, mid)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@app.get("/api/models")
+def list_saved_models(kind: str | None = None, ticker: str | None = None, s: Session = Depends(get_session), owner=Depends(current_owner)):
+    from . import saved_models
+    return clean(saved_models.list_models(s, owner, kind, ticker))
+
+
+@app.post("/api/models", status_code=201)
+def create_saved_model(body: SavedModelCreate, s: Session = Depends(get_session), owner=Depends(current_owner)):
+    from . import saved_models
+    try:
+        return clean(saved_models.create(s, owner, body.kind, body.ticker, body.name, body.content, body.note))
+    except (ValueError, TypeError, KeyError) as e:
+        raise HTTPException(422, f"Not a valid model: {e}") from e
+
+
+@app.get("/api/models/{mid}")
+def get_saved_model(mid: int, s: Session = Depends(get_session), owner=Depends(current_owner)):
+    from . import saved_models
+    return clean(saved_models.detail(s, _saved(s, owner, mid)))
+
+
+@app.put("/api/models/{mid}")
+def save_saved_model(mid: int, body: SavedModelSave, s: Session = Depends(get_session), owner=Depends(current_owner)):
+    from . import saved_models
+    try:
+        return clean(saved_models.save(s, _saved(s, owner, mid), body.content, body.note, body.name))
+    except (ValueError, TypeError, KeyError) as e:
+        raise HTTPException(422, f"Not a valid model: {e}") from e
+
+
+@app.get("/api/models/{mid}/versions/{version}")
+def get_saved_model_version(mid: int, version: int, s: Session = Depends(get_session), owner=Depends(current_owner)):
+    from . import saved_models
+    try:
+        return clean(saved_models.revision(s, _saved(s, owner, mid), version))
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@app.post("/api/models/{mid}/restore/{version}")
+def restore_saved_model(mid: int, version: int, s: Session = Depends(get_session), owner=Depends(current_owner)):
+    from . import saved_models
+    try:
+        return clean(saved_models.restore(s, _saved(s, owner, mid), version))
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@app.delete("/api/models/{mid}", status_code=204)
+def delete_saved_model(mid: int, s: Session = Depends(get_session), owner=Depends(current_owner)):
+    from . import saved_models
+    saved_models.delete(s, _saved(s, owner, mid))
+    return Response(status_code=204)
