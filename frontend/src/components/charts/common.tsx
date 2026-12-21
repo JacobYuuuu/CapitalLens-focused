@@ -86,3 +86,14 @@ export function LegendDot({ color, label, line }: { color: string; label: React.
     </span>
   );
 }
+
+/** Evenly spaced ticks covering every value, with a step from 0.05-0.1-0.25-0.5-1 (×10ⁿ) and zero included. */
+export function niceTicks(values: number[], target = 6): number[] {
+  const lo = Math.min(0, ...values), hi = Math.max(0, ...values);
+  const raw = (hi - lo || 1) / target;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? 10 * mag;
+  const out: number[] = [];
+  for (let v = Math.floor(lo / step) * step; v <= hi + step * 0.999; v += step) out.push(Math.round(v / step) * step);
+  return out;
+}

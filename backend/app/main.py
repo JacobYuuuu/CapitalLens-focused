@@ -508,3 +508,16 @@ def factor_exposures(body: FactorBody):
         return clean(factor_analysis.run(body.model_dump()))
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
+
+
+# ---------------------------------------------------------------------------- earnings
+@app.get("/api/earnings/calendar")
+def earnings_calendar():
+    from . import earnings_center
+    return clean(earnings_center.calendar())
+
+
+@app.get("/api/earnings/{ticker}")
+def earnings(ticker: str):
+    from . import earnings_center
+    return clean(earnings_center.analyze(ticker))

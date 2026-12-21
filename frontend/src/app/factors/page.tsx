@@ -2,7 +2,7 @@
 import clsx from "clsx";
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ErrorBar, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { axisProps, gridProps, LegendDot, SERIES, textTick, TipCard, useMounted } from "@/components/charts/common";
+import { axisProps, gridProps, LegendDot, niceTicks, SERIES, textTick, TipCard, useMounted } from "@/components/charts/common";
 import { Heatmap } from "@/components/charts/Heatmap";
 import { useWorkspace } from "@/components/Workspace";
 import { Badge, Card, ErrorState, fieldCls, Formula, Loading, PageHeader, Segmented, SourceTag, Stat, StatGrid } from "@/components/ui";
@@ -15,17 +15,6 @@ const MODELS: { value: FactorModel; label: string }[] = [
   { value: "capm", label: "CAPM" }, { value: "ff3", label: "FF3" }, { value: "carhart", label: "Carhart" }, { value: "ff5", label: "FF5" }, { value: "ff6", label: "FF5 + Mom" }];
 const DEFAULTS: FactorSettings = { source: "company", portfolioId: null, model: "ff5", frequency: "daily", lookback: 3 };
 const FCOLOR: Record<FactorKey, string> = { MKT: SERIES[0], SMB: SERIES[1], HML: SERIES[2], RMW: SERIES[3], CMA: SERIES[4], MOM: SERIES[5] };
-
-/** Evenly spaced ticks covering every value, with a step from 0.05-0.1-0.25-0.5-1 (×10ⁿ) and zero included. */
-function niceTicks(values: number[], target = 6): number[] {
-  const lo = Math.min(0, ...values), hi = Math.max(0, ...values);
-  const raw = (hi - lo || 1) / target;
-  const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? 10 * mag;
-  const out: number[] = [];
-  for (let v = Math.floor(lo / step) * step; v <= hi + step * 0.999; v += step) out.push(Math.round(v / step) * step);
-  return out;
-}
 
 export default function FactorsPage() {
   const { ticker } = useWorkspace();
