@@ -10,6 +10,13 @@ import { useWorkspace } from "@/components/Workspace";
 import type { Source } from "@/lib/api";
 import { useApi, useLivePost } from "@/lib/hooks";
 import { fin, millions, mult, pct, usd } from "@/lib/format";
+import { DCF_IMPORT_KEY, type DcfImport } from "@/lib/model3";
+
+/** A pending hand-off from the three-statement model, if one was sent for this ticker. */
+function readImport(ticker: string): DcfImport | null {
+  if (typeof window === "undefined") return null;
+  try { const raw = sessionStorage.getItem(DCF_IMPORT_KEY(ticker)); return raw ? (JSON.parse(raw) as DcfImport) : null; } catch { return null; }
+}
 
 interface Assumptions {
   base_revenue: number; revenue_growth: number[]; ebit_margin: number[]; tax_rate: number; da_pct: number[]; capex_pct: number[];
@@ -63,10 +70,13 @@ export default function DcfPage() {
   const [scen, setScen] = useState<Scenario[]>([]);
   const [openRow, setOpenRow] = useState<string | null>(null);
 
-  const reset = (src: Defaults | null = d) => { if (src) { setA(src.assumptions); setW({ ...src.wacc_inputs, size_premium: src.wacc_inputs.size_premium ?? 0 }); setScen(src.scenarios); setUseCalcWacc(true); } };
+  const [imported, setImported] = useState<DcfImport | null>(null);
+  const reset = (src: Defaults | null = d, imp: DcfImport | null = null) => { if (src) { setA(imp ? { ...src.assumptions, ...imp.inputs } : src.assumptions); setImported(imp); setW({ ...src.wacc_inputs, size_premium: src.wacc_inputs.size_premium ?? 0 }); setScen(src.scenarios); setUseCalcWacc(true); } };
   // New defaults (another ticker, or a reload) replace the editable model - adjusted during render, not in an effect.
   const [loadedFrom, setLoadedFrom] = useState<Defaults | null>(null);
-  if (d !== loadedFrom) { setLoadedFrom(d); reset(d); }
+  if (d !== loadedFrom) { setLoadedFrom(d); reset(d, d ? readImport(ticker) : null); }
+  // The hand-off is used once: clear it after it has been applied.
+  useEffect(() => { if (imported) sessionStorage.removeItem(DCF_IMPORT_KEY(ticker)); }, [imported, ticker]);
 
   const { data: wOut, error: wErr } = useLivePost<WaccOut>("/wacc", w, 150);
   const effectiveWacc = useCalcWacc && wOut ? Math.round(wOut.wacc * 1e6) / 1e6 : a?.wacc ?? 0;
@@ -97,6 +107,12 @@ export default function DcfPage() {
         <Button variant="outline" size="sm" onClick={() => reset()}><RotateCcw size={13} /> Reset to defaults</Button>
       </PageHeader>
 
+      {imported && (
+        <div className="mb-3"><Notice>
+          Growth, EBIT margin, D&amp;A, CapEx, working capital, tax rate, net debt and shares were imported from the {imported.from} at{" "}
+          {new Date(imported.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. WACC and the terminal value are this page&apos;s own. Reset to defaults to discard them.
+        </Notice></div>
+      )}
       <div className="grid gap-3 xl:grid-cols-[460px_minmax(0,1fr)]">
         {/* ------------------------------------------------ assumptions */}
         <div className="min-w-0 space-y-3">

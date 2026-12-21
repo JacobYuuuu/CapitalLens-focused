@@ -630,3 +630,25 @@ def thesis_import(body: ThesisImport):
 def thesis_financial_summary(ticker: str):
     from . import theses
     return theses.financial_summary(ticker)
+
+
+# ------------------------------------------------------------------ three-statement model
+class StatementModelBody(BaseModel):
+    ticker: str
+    assumptions: dict
+    wacc: float | None = None
+
+
+@app.get("/api/model3/{ticker}/defaults")
+def statement_model_defaults(ticker: str):
+    from . import statement_model
+    return clean(statement_model.defaults(ticker))
+
+
+@app.post("/api/model3")
+def statement_model_run(body: StatementModelBody):
+    from . import statement_model
+    try:
+        return clean(statement_model.run(body.ticker, body.assumptions, body.wacc))
+    except (ValueError, TypeError) as e:
+        raise HTTPException(422, str(e)) from e
