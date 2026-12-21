@@ -428,3 +428,63 @@ def optimize_portfolio(body: OptimizeBody):
         raise HTTPException(422, str(e)) from e
     except DataUnavailable as e:
         raise HTTPException(503, str(e)) from e
+
+
+# ---------------------------------------------------------------------------- options
+class OptionLegIn(BaseModel):
+    kind: Literal["call", "put", "stock"]
+    qty: int = Field(ge=-10_000, le=10_000)
+    strike: float | None = Field(default=None, gt=0, le=1e6)
+    premium: float | None = Field(default=None, ge=0, le=1e6)
+
+
+class OptionsBody(BaseModel):
+    spot: float = Field(gt=0, le=1e6)
+    days: int = Field(ge=0, le=1095)
+    vol: float = Field(gt=0, le=5)
+    rate: float = Field(ge=-0.05, le=0.3)
+    div_yield: float = Field(default=0.0, ge=0, le=0.3)
+    legs: list[OptionLegIn] = Field(min_length=1, max_length=8)
+
+
+class ImpliedVolBody(BaseModel):
+    kind: Literal["call", "put"]
+    price: float = Field(gt=0)
+    spot: float = Field(gt=0)
+    strike: float = Field(gt=0)
+    days: int = Field(ge=1, le=1095)
+    rate: float = Field(ge=-0.05, le=0.3)
+    div_yield: float = Field(default=0.0, ge=0, le=0.3)
+
+
+@app.get("/api/options/defaults")
+def options_defaults(ticker: str | None = None):
+    from . import options_desk
+    return clean(options_desk.defaults(ticker))
+
+
+@app.get("/api/options/template")
+def options_template(name: str, spot: float):
+    from . import options_desk
+    try:
+        return options_desk.templates(name, spot)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.post("/api/options/analyze")
+def options_analyze(body: OptionsBody):
+    from . import options_desk
+    try:
+        return clean(options_desk.run(body))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.post("/api/options/implied-vol")
+def options_implied_vol(body: ImpliedVolBody):
+    from . import options_desk
+    try:
+        return clean(options_desk.implied(body))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
