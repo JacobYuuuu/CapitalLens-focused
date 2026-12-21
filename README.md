@@ -33,6 +33,7 @@ Built with Next.js + TypeScript on the front end and Python (FastAPI, NumPy, pan
 | Module | Highlights |
 |---|---|
 | **Market dashboard** | Index cards with 6-month sparklines, an interactive candlestick chart with volume and 50/200-day SMAs (1M to MAX; weekly bars past 300 sessions), sector performance across 1D, 1M, 3M, YTD and 1Y, a persistent watchlist, and a sortable valuation table. |
+| **Stock screener** | 29 metrics across valuation, growth, profitability, returns, balance sheet, risk and momentum for the coverage universe. Value, growth, quality, momentum and dividend presets; sector and threshold filters; saved strategies; choose and sort columns; CSV and Excel export; one click to research or DCF. A company with a missing metric fails that filter and is counted, never treated as zero. |
 | **Company research** | Five years of income statement, balance sheet and cash flow, shown as-reported, common-size or year-over-year. Growth, gross/operating/net margins, ROE, ROA, ROIC, leverage, liquidity, P/E, EV/EBITDA, P/S and P/B, with a competitor table. Every block shows its source, reporting period and as-of date. |
 | **DCF valuation** | Five-year unlevered FCF projection with per-year growth, margin, D&A and capex inputs, plus tax and ΔNWC. A CAPM WACC calculator. Perpetuity-growth and exit-multiple terminal values, each cross-checked against the other. A mid-year convention toggle. The full EV → equity → per-share bridge. Two WACC sensitivity grids (vs g and vs exit multiple) and editable bull/base/bear scenarios with probability weights. Everything recalculates as you type, and any line expands to show its arithmetic. |
 | **Comparable companies** | Toggle peers to see trading and operating multiples with peer median and mean. Outlier multiples (negative or >100x) are excluded as not meaningful. Implied share price is shown for each multiple, alongside a football-field chart and peer bar charts. |
@@ -239,6 +240,15 @@ The blended value is the median of the five median-multiple implied prices.
 - **Simulation:** 10,000 paths with daily rebalancing to constant weights.
 - **Risk outputs:** `VaR_α = V₀ − quantile_{1−α}(V_T)` and `CVaR_α = V₀ − E[V_T | V_T ≤ quantile]`, alongside the probability of loss and percentile bands for the fan chart.
 - **Limitations** are listed on screen (stationarity, i.i.d. days, constant correlations, no costs).
+
+### Stock screener (`finance/screener.py`, `screening.py`)
+
+- **Universe:** the coverage universe only (13 demo companies, or `LIVE_UNIVERSE` in live mode), because each row needs five years of SEC statements and a year of daily prices. The page names the universe and notes that it has survivorship bias.
+- **Fundamentals** come from the latest fiscal year: P/E (NM if EPS ≤ 0), EV/EBITDA, P/S, P/B, FCF yield, growth, margins, ROE/ROA/ROIC, debt/equity, current ratio. EPS growth is blank when prior EPS ≤ 0.
+- **Market metrics** use split- and dividend-adjusted total returns: volatility = σ(last 252 daily returns)·√252; beta = cov(r, r_bench)/var(r_bench), raw OLS; momentum 12-1 = TR(t−21)/TR(t−252) − 1; dividend yield = trailing-12-month dividends per share, restated for later splits, ÷ price.
+- **DCF upside** is the platform's default base-case DCF value ÷ price − 1, a model output rather than a target.
+- **Forward P/E** needs analyst estimates, which no free, redistributable source provides, so the column is always blank and says why.
+- **Filters** combine with AND. A missing value fails a numeric filter, and the page reports how many companies each filter excluded for missing data.
 
 ---
 

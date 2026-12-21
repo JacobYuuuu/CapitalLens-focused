@@ -311,3 +311,34 @@ def report(body: ReportBody, s: Session = Depends(get_session)):
                     headers={"Content-Disposition": f'attachment; filename="CapitalLens_{body.ticker.upper()}_{stamp}.xlsx"'})
 
 
+
+
+# ------------------------------------------------------------------------- screener
+@app.get("/api/screener")
+def screener_universe():
+    from . import screening
+    return clean(screening.universe_rows())
+
+
+class ScreenExportColumn(BaseModel):
+    key: str
+    label: str
+    fmt: str | None = None
+
+
+class ScreenExportBody(BaseModel):
+    columns: list[ScreenExportColumn] = Field(min_length=1, max_length=60)
+    rows: list[dict] = Field(max_length=2000)
+    title: str = Field(default="CapitalLens stock screen", max_length=200)
+    note: str = Field(default="", max_length=1000)
+
+
+@app.post("/api/screener/export")
+def screener_export(body: ScreenExportBody):
+    from . import screening
+    keys = {c.key for c in body.columns}
+    rows = [{k: v for k, v in r.items() if k in keys and (v is None or isinstance(v, (int, float, str)))} for r in body.rows]
+    data = screening.export_xlsx([c.model_dump() for c in body.columns], rows, body.title, body.note)
+    stamp = dt.date.today().isoformat()
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="CapitalLens_screen_{stamp}.xlsx"'})

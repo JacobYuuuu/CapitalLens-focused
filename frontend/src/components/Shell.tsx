@@ -1,7 +1,7 @@
 "use client";
 import clsx from "clsx";
 import {
-  Activity, Bot, Calculator, ChevronsLeft, ChevronsRight, FileDown, LayoutDashboard, LineChart, Menu, Moon, Scale, Sun, Wallet, X,
+  Activity, Bot, Calculator, Filter, ChevronsLeft, ChevronsRight, FileDown, LayoutDashboard, LineChart, Menu, Moon, Scale, Sun, Wallet, X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -16,13 +16,14 @@ import { useLiveApi, useWorkspace } from "./Workspace";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard, group: "Markets" },
-  { href: "/research", label: "Company Research", icon: LineChart, group: "Research" },
-  { href: "/dcf", label: "DCF Valuation", icon: Calculator, group: "Research" },
-  { href: "/comps", label: "Comparables", icon: Scale, group: "Research" },
-  { href: "/assistant", label: "AI Analyst", icon: Bot, group: "Research" },
-  { href: "/portfolio", label: "Portfolio", icon: Wallet, group: "Portfolio" },
-  { href: "/risk", label: "Monte Carlo", icon: Activity, group: "Portfolio" },
-  { href: "/reports", label: "Reports", icon: FileDown, group: "Output" },
+  { href: "/screener", label: "Stock Screener", icon: Filter, group: "Markets" },
+  { href: "/research", label: "Company Research", icon: LineChart, group: "Equity Research" },
+  { href: "/dcf", label: "DCF Valuation", icon: Calculator, group: "Equity Research" },
+  { href: "/comps", label: "Comparables", icon: Scale, group: "Equity Research" },
+  { href: "/assistant", label: "AI Analyst", icon: Bot, group: "Equity Research" },
+  { href: "/risk", label: "Monte Carlo", icon: Activity, group: "Quantitative Analytics" },
+  { href: "/portfolio", label: "Portfolio", icon: Wallet, group: "Portfolio Management" },
+  { href: "/reports", label: "Reports", icon: FileDown, group: "Reports" },
 ];
 /** Pages that work on the active company; elsewhere, picking a company opens its research page. */
 const COMPANY_PAGES = ["/research", "/dcf", "/comps", "/assistant", "/reports"];
