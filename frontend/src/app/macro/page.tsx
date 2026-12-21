@@ -20,8 +20,8 @@ const MONTHLY = new Set(["cpi_yoy", "core_cpi_yoy", "unemployment", "gdp_growth"
 
 export default function MacroPage() {
   const { data, error, loading, reload } = useApi<MacroOut>("/macro");
-  if (error) return <><PageHeader title="Macro Dashboard" /><ErrorState message={error} onRetry={reload} /></>;
-  if (loading || !data) return <><PageHeader title="Macro Dashboard" /><Loading label="Loading Treasury, Federal Reserve and BLS data…" rows={8} /></>;
+  if (error) return <><PageHeader title="Macro dashboard" /><ErrorState message={error} onRetry={reload} /></>;
+  if (loading || !data) return <><PageHeader title="Macro dashboard" /><Loading label="Loading Treasury, Federal Reserve and BLS data…" rows={8} /></>;
   return <Macro data={data} />;
 }
 
@@ -85,7 +85,7 @@ function Macro({ data }: { data: MacroOut }) {
 
   return (
     <>
-      <PageHeader title="Macro Dashboard" meta={<Badge tone="accent">{data.fred_key_configured ? "FRED" : "Treasury · NY Fed · BLS"}</Badge>}
+      <PageHeader title="Macro dashboard" meta={<Badge tone="accent">{data.fred_key_configured ? "FRED" : "Treasury · NY Fed · BLS"}</Badge>}
         description="Official historical data from the original publishers. Each figure carries its own observation date; nothing here is estimated or simulated." />
       {!data.fred_key_configured && missing.length > 0 && (
         <div className="mb-3"><Notice>

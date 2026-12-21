@@ -30,10 +30,10 @@ export default function OptimizerPage() {
   }, [st, pf]);
   const { data, error: runErr, loading } = useLivePost<OptOut>("/optimize", body, 350);
 
-  if (error) return <><PageHeader title="Portfolio Optimizer" /><ErrorState message={error} /></>;
+  if (error) return <><PageHeader title="Portfolio optimizer" /><ErrorState message={error} /></>;
   return (
     <>
-      <PageHeader title="Portfolio Optimizer" meta={data ? (data.is_demo ? <Badge tone="warn">DEMO DATA</Badge> : <Badge tone="accent">Tiingo</Badge>) : undefined}
+      <PageHeader title="Portfolio optimizer" meta={data ? (data.is_demo ? <Badge tone="warn">DEMO DATA</Badge> : <Badge tone="accent">Tiingo</Badge>) : undefined}
         description="Modern Portfolio Theory on daily total returns: efficient frontier, minimum variance, maximum Sharpe, risk parity and target portfolios, compared with your holdings. Hypothetical model portfolios, not recommendations." />
       <div className="grid gap-3 xl:grid-cols-[290px_minmax(0,1fr)]">
         <div className="grid content-start gap-3 md:grid-cols-3 xl:grid-cols-1">

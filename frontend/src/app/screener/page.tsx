@@ -25,7 +25,7 @@ const OP_OPTS = [">=", "<=", ">", "<"] as const;
 export default function ScreenerPage() {
   const { data, error, loading, reload } = useApi<ScreenerOut>("/screener");
   if (error) return <ErrorState message={error} onRetry={reload} />;
-  if (loading || !data) return <><PageHeader title="Stock Screener" /><Loading label="Computing metrics for the coverage universe…" rows={8} /></>;
+  if (loading || !data) return <><PageHeader title="Stock screener" /><Loading label="Computing metrics for the coverage universe…" rows={8} /></>;
   return <Screener data={data} />;
 }
 
@@ -96,7 +96,7 @@ function Screener({ data }: { data: ScreenerOut }) {
 
   return (
     <>
-      <PageHeader title="Stock Screener" meta={data.is_demo ? <Badge tone="warn">DEMO DATA</Badge> : <Badge tone="accent">SEC EDGAR · Tiingo</Badge>}
+      <PageHeader title="Stock screener" meta={data.is_demo ? <Badge tone="warn">DEMO DATA</Badge> : <Badge tone="accent">SEC EDGAR · Tiingo</Badge>}
         description={`${data.universe.name}: ${data.universe.description}`}>
         <Button variant="outline" size="sm" onClick={csv}><Download size={13} />CSV</Button>
         <Button variant="outline" size="sm" onClick={xlsx}><FileSpreadsheet size={13} />Excel</Button>

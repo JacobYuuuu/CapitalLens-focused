@@ -99,6 +99,10 @@ Everything below works straight after start-up, using the demo universe as of **
 6. **Monte Carlo Risk**: switch Normal → Student-t → Bootstrap and compare VaR. Change the horizon to 5Y.
 7. **AI Research Assistant**: run *Equity research report*. Every number links to a source, and the grounding panel reports how many figures were traced.
 8. **Report Generator**: download the PDF and the Excel workbook. In Excel, change a blue input on the *DCF* sheet and the valuation recalculates.
+9. **Stock Screener**: click *Quality*, then add a *Mom 12-1 ≥ 0%* filter and save it as a strategy. Export the result to Excel. Click *DCF* on any row to value that company.
+10. **Macro Dashboard**: switch the main chart to the unemployment rate and choose *Max* to see 2020 shaded as a recession; compare today's yield curve with a year ago.
+11. **Backtester**: run *Value (earnings yield)*. The start moves to the first day a 10-K is available, and the method panel lists the survivorship bias. Switch to *Custom screen* and combine P/E with momentum.
+12. **Optimizer**: with the example portfolio selected, compare *Maximum Sharpe* with *Your portfolio*, then look at the resampling column to see how unstable the optimal weights are. Switch expected returns to CAPM.
 
 ---
 
@@ -406,14 +410,17 @@ capitallens/
 │   │   ├── config.py            # env-based settings
 │   │   ├── db.py                # SQLAlchemy models: portfolios, API cache
 │   │   ├── analysis.py          # orchestration: research, DCF defaults, comps, portfolio, MC
-│   │   ├── data/                # demo generator, SEC/Tiingo clients, rate limiter, routing service
-│   │   ├── finance/             # ratios, wacc, dcf, comps, timeseries, portfolio, montecarlo
+│   │   ├── screening.py         # screener universe rows and Excel export
+│   │   ├── backtesting.py       # backtest loading, disclosures
+│   │   ├── optimization.py      # optimizer inputs, model portfolios
+│   │   ├── data/                # demo generator, SEC/Tiingo clients, macro (Treasury/NY Fed/BLS/FRED), rate limiter, routing service
+│   │   ├── finance/             # ratios, wacc, dcf, comps, timeseries, portfolio, montecarlo, screener, backtest, optimize
 │   │   ├── ai/                  # retrieval context + assistant (LLM and rule-based) + grounding
 │   │   └── reports/             # report data builder, PDF, Excel (live formulas)
 │   ├── tests/                   # pytest suite
 │   └── Dockerfile
 ├── frontend/
-│   ├── src/app/                 # pages: dashboard, research, dcf, comps, portfolio, risk, assistant, reports
+│   ├── src/app/                 # pages: dashboard, screener, macro, research, dcf, comps, assistant, backtest, risk, portfolio, optimizer, reports
 │   ├── src/components/          # shell, UI kit, charts (candles, heatmap), markdown, ticker search
 │   ├── src/lib/                 # API client, hooks (live recalculation, storage), formatters
 │   ├── src/__tests__/           # Vitest suite
@@ -437,12 +444,14 @@ capitallens/
 7. PDF and Excel reports.
 8. Next.js UI for all eight modules, in light and dark modes and responsive.
 9. Docker, documentation and screenshots.
+10. Stock screener, macro dashboard, strategy backtester and portfolio optimizer, with the sidebar grouped into Markets, Equity Research, Quantitative Analytics, Portfolio Management and Reports.
 
-**Next ideas:**
+**Planned next** (from the expansion brief, not yet built): earnings center, investment-thesis builder, factor analysis, options analytics, three-statement model, FP&A workspace, M&A and LBO models.
+
+**Other ideas:**
 
 - Quarterly (10-Q) statements and TTM multiples.
 - Reverse DCF (the growth implied by the current price).
-- Factor exposure (Fama-French) in portfolio analytics.
 - GARCH volatility in Monte Carlo.
 - User accounts.
 - Playwright end-to-end tests in CI.

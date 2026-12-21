@@ -29,8 +29,8 @@ const ROLL: { value: "ret" | "vol" | "sharpe" | "beta"; label: string }[] = [
 
 export default function BacktestPage() {
   const { data: defs, error, reload } = useApi<BtDefaults>("/backtest/defaults");
-  if (error) return <><PageHeader title="Strategy Backtester" /><ErrorState message={error} onRetry={reload} /></>;
-  if (!defs) return <><PageHeader title="Strategy Backtester" /><Loading rows={8} /></>;
+  if (error) return <><PageHeader title="Strategy backtester" /><ErrorState message={error} onRetry={reload} /></>;
+  if (!defs) return <><PageHeader title="Strategy backtester" /><Loading rows={8} /></>;
   return <Backtester defs={defs} />;
 }
 
@@ -63,7 +63,7 @@ function Backtester({ defs }: { defs: BtDefaults }) {
 
   return (
     <>
-      <PageHeader title="Strategy Backtester" meta={defs.is_demo ? <Badge tone="warn">DEMO DATA</Badge> : <Badge tone="accent">Tiingo · SEC EDGAR</Badge>}
+      <PageHeader title="Strategy backtester" meta={defs.is_demo ? <Badge tone="warn">DEMO DATA</Badge> : <Badge tone="accent">Tiingo · SEC EDGAR</Badge>}
         description="Signals use only information available at each day's close and trade at the next close. Fundamentals are 10-K values as originally filed, used from their filing date." />
       <div className="grid gap-3 xl:grid-cols-[300px_minmax(0,1fr)]">
         <div className="grid content-start gap-3 md:grid-cols-3 xl:grid-cols-1">
