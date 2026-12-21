@@ -1,7 +1,7 @@
 "use client";
 import clsx from "clsx";
 import {
-  Activity, Bot, Building2, Calculator, CalendarClock, FileText, Filter, Table2, History, Landmark, Merge, ChevronsLeft, ChevronsRight, FileDown, Layers, LayoutDashboard, LineChart, Menu, Moon, PieChart, Scale, Sigma, Sun, Wallet, X,
+  Activity, Bot, Building2, Calculator, CalendarClock, FileText, Filter, Table2, History, Landmark, Merge, ClipboardList, ChevronsLeft, ChevronsRight, FileDown, Layers, LayoutDashboard, LineChart, Menu, Moon, PieChart, Scale, Sigma, Sun, Wallet, X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -31,6 +31,7 @@ const NAV = [
   { href: "/model", label: "Three-Statement Model", icon: Table2, group: "Corporate Finance" },
   { href: "/lbo", label: "LBO Model", icon: Building2, group: "Corporate Finance" },
   { href: "/merger", label: "M&A Model", icon: Merge, group: "Corporate Finance" },
+  { href: "/fpa", label: "FP&A Workspace", icon: ClipboardList, group: "Corporate Finance" },
   { href: "/portfolio", label: "Portfolio", icon: Wallet, group: "Portfolio Management" },
   { href: "/optimizer", label: "Optimizer", icon: PieChart, group: "Portfolio Management" },
   { href: "/reports", label: "Reports", icon: FileDown, group: "Reports" },

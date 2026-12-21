@@ -49,6 +49,18 @@ class ThesisRevision(Base):
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=lambda: dt.datetime.now(dt.UTC))
 
 
+class FpaDataset(Base):
+    """An uploaded FP&A dataset: normalized long-format rows (see app/finance/fpa.py)."""
+    __tablename__ = "fpa_datasets"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    units: Mapped[str] = mapped_column(String(12), default="$")
+    filename: Mapped[str] = mapped_column(String(200))
+    rows: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    row_count: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=lambda: dt.datetime.now(dt.UTC))
+
+
 class CacheEntry(Base):
     """Persistent cache for upstream API responses (survives restarts, shared across workers)."""
     __tablename__ = "api_cache"

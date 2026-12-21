@@ -694,3 +694,124 @@ def merger_run(body: MergerBody):
         return clean(merger_model.run(body.assumptions))
     except (ValueError, TypeError) as e:
         raise HTTPException(422, str(e)) from e
+
+
+# ------------------------------------------------------------------ FP&A workspace
+class FpaUpload(BaseModel):
+    name: str = ""
+    units: str = "$"
+    filename: str
+    content_b64: str
+
+
+class FpaForecastBody(BaseModel):
+    method: Literal["run_rate", "trend", "attainment", "budget"] = "run_rate"
+    horizon: int = Field(12, ge=1, le=24)
+    lookback: int = Field(3, ge=1, le=24)
+
+
+class FpaDriversBody(BaseModel):
+    assumptions: dict
+    scenarios: dict | None = None
+
+
+def _fpa_book(s: Session, ds: str):
+    from . import fpa_workspace
+    try:
+        return fpa_workspace.load(s, ds)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@app.get("/api/fpa/datasets")
+def fpa_datasets(s: Session = Depends(get_session)):
+    from . import fpa_workspace
+    return fpa_workspace.list_datasets(s)
+
+
+@app.post("/api/fpa/datasets", status_code=201)
+def fpa_upload(body: FpaUpload, s: Session = Depends(get_session)):
+    import base64
+    import binascii
+
+    from . import fpa_workspace
+    try:
+        content = base64.b64decode(body.content_b64, validate=True)
+    except (binascii.Error, ValueError) as e:
+        raise HTTPException(422, "The file could not be decoded.") from e
+    try:
+        return clean(fpa_workspace.create(s, body.name, body.units, body.filename, content))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.delete("/api/fpa/datasets/{ds}", status_code=204)
+def fpa_delete(ds: str, s: Session = Depends(get_session)):
+    from . import fpa_workspace
+    try:
+        fpa_workspace.delete(s, ds)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return Response(status_code=204)
+
+
+@app.get("/api/fpa/template.csv")
+def fpa_template():
+    from . import fpa_workspace
+    return Response(fpa_workspace.template_csv(), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="capitallens-fpa-template.csv"'})
+
+
+@app.get("/api/fpa/{ds}/overview")
+def fpa_overview(ds: str, month: str | None = None, period: Literal["month", "quarter", "ytd"] = "month", s: Session = Depends(get_session)):
+    from . import fpa_workspace
+    b, meta = _fpa_book(s, ds)
+    try:
+        return clean(fpa_workspace.overview(b, meta, month, period))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.post("/api/fpa/{ds}/forecast")
+def fpa_forecast(ds: str, body: FpaForecastBody, s: Session = Depends(get_session)):
+    from .finance import fpa
+    b, _ = _fpa_book(s, ds)
+    try:
+        return clean(fpa.rolling_forecast(b, body.method, body.horizon, body.lookback))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.get("/api/fpa/{ds}/drivers")
+def fpa_driver_defaults(ds: str, s: Session = Depends(get_session)):
+    from . import fpa_workspace
+    b, meta = _fpa_book(s, ds)
+    return clean(fpa_workspace.driver_defaults(b, meta))
+
+
+@app.post("/api/fpa/drivers")
+def fpa_drivers(body: FpaDriversBody):
+    from .finance import fpa
+    try:
+        a = fpa.DriverAssumptions(**body.assumptions)
+        return clean({"plan": fpa.driver_model(a), "scenarios": fpa.scenario_analysis(a, body.scenarios)})
+    except (ValueError, TypeError) as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.get("/api/fpa/{ds}/report.{fmt}")
+def fpa_report(ds: str, fmt: Literal["xlsx", "pdf"], month: str | None = None, s: Session = Depends(get_session)):
+    from . import fpa_workspace
+    b, meta = _fpa_book(s, ds)
+    m = month or b.last_actual
+    try:
+        if fmt == "xlsx":
+            data, mt = fpa_workspace.report_xlsx(b, meta, m), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        else:
+            data, mt = fpa_workspace.report_pdf(b, meta, m), "application/pdf"
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    slug = "".join(ch if ch.isalnum() else "-" for ch in meta["name"].lower()).strip("-")
+    return Response(data, media_type=mt, headers={"Content-Disposition": f'attachment; filename="capitallens-{slug}-{m}.{fmt}"'})
