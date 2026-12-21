@@ -38,9 +38,13 @@ Built with Next.js + TypeScript on the front end and Python (FastAPI, NumPy, pan
 | **Strategy backtester** | Buy-and-hold, equal weight, market-cap weight, moving-average crossover, 12-1 momentum, value, growth, dividend and custom-screen strategies. Configurable universe, benchmark, dates, capital, rebalancing, transaction costs, position limit, cash holding and cash yield. Outputs an equity curve with drawdown, a monthly-returns heatmap, annual returns, rolling 1-year return/volatility/Sharpe/beta, a transaction log, turnover and costs, plus the full risk set (Sharpe, Sortino, beta, alpha, tracking error, information ratio, max drawdown). Signals use point-in-time 10-K data and trade at the next close. |
 | **Company research** | Five years of income statement, balance sheet and cash flow, shown as-reported, common-size or year-over-year. Growth, gross/operating/net margins, ROE, ROA, ROIC, leverage, liquidity, P/E, EV/EBITDA, P/S and P/B, with a competitor table. Every block shows its source, reporting period and as-of date. |
 | **DCF valuation** | Five-year unlevered FCF projection with per-year growth, margin, D&A and capex inputs, plus tax and ΔNWC. A CAPM WACC calculator. Perpetuity-growth and exit-multiple terminal values, each cross-checked against the other. A mid-year convention toggle. The full EV → equity → per-share bridge. Two WACC sensitivity grids (vs g and vs exit multiple) and editable bull/base/bear scenarios with probability weights. Everything recalculates as you type, and any line expands to show its arithmetic. |
+| **Earnings center** | Up to 12 quarters of reported revenue, EPS and net income from 10-Q/10-K filings as first filed (Q4 derived as the fiscal year less nine months, and marked). Year-over-year growth, a model-based surprise (seasonal random walk, SUE), 1- and 3-day price reactions with excess return vs the benchmark, the results 8-K and filing links per quarter, and a calendar of projected next release dates for the coverage universe. Analyst estimates, guidance and call transcripts are not shown, and the page says why. |
+| **Investment thesis builder** | Saved research notes per company: rating, time horizon, nine structured sections, bull/base/bear targets with a probability-weighted target, dated snapshots of your DCF and comps results (including your edits from those pages), a financial summary built from the data, Markdown export and a full revision history with view and restore. |
 | **Comparable companies** | Toggle peers to see trading and operating multiples with peer median and mean. Outlier multiples (negative or >100x) are excluded as not meaningful. Implied share price is shown for each multiple, alongside a football-field chart and peer bar charts. |
 | **Portfolio analytics** | Saved portfolios (PostgreSQL or SQLite). Time-weighted return including dividends, with split-adjusted share counts and benchmark alignment. Also: annualized return and volatility, Sharpe, Sortino, beta, Jensen's alpha, tracking error, information ratio, max drawdown, correlation matrix, sector allocation, contribution by position, and a data-quality report. |
 | **Portfolio optimizer** | Efficient frontier, minimum variance, maximum Sharpe, risk parity, equal weight, target-return and target-volatility portfolios (SciPy SLSQP), shown against your saved portfolio. Historical, CAPM or custom expected returns; covariance shrinkage; long-only or short limits; min/max weights. A risk-return chart with the capital market line, weight and risk-contribution comparisons, a correlation matrix, and a resampling test that shows how unstable maximum-Sharpe weights are. |
+| **Factor analysis** | CAPM, Fama-French 3, Carhart 4, FF5 and FF5 + momentum regressions for a company, a basket or a saved portfolio, on daily or monthly returns, using Kenneth French's data library. Coefficients with Newey-West t-stats and p-values, alpha, R², residual volatility, each factor's contribution to return and to variance, model comparison, rolling betas and per-holding exposures. |
+| **Options analytics** | Black-Scholes-Merton prices and all five Greeks for 13 strategies (long calls and puts, covered call, protective put, bull/bear call and put spreads, straddle, strangle, collar, iron condor) or custom legs. Payoff at expiry and today, exact break-evens, max profit and loss (with unbounded flagged), risk-neutral probability of profit, time decay, and an implied-volatility solver. Spot, volatility and dividend yield default to the underlying's own data; every price is labelled theoretical. |
 | **Monte Carlo risk** | 10,000 correlated paths (multivariate normal, Student-t ν=5, or historical bootstrap) with adjustable horizon, lookback, seed and return/volatility overrides. Shows a fan chart, the terminal distribution, VaR and CVaR at 95% and 99%, a percentile table and the model's limitations. |
 | **AI research assistant** | Summaries, ratio explanations, trend analysis, valuation walkthroughs, risk screens, comparisons and full equity-research reports. All of it is built from retrieved data with `[S#]` citations and a grounding check on every number. Runs with Claude when an API key is set, otherwise with a deterministic rule-based analyst. |
 | **Reports** | A PDF report (ReportLab + matplotlib) and an Excel workbook whose DCF sheet uses **live Excel formulas** (blue inputs, black formulas). A test checks that its result matches the Python engine. |
@@ -103,6 +107,10 @@ Everything below works straight after start-up, using the demo universe as of **
 10. **Macro Dashboard**: switch the main chart to the unemployment rate and choose *Max* to see 2020 shaded as a recession; compare today's yield curve with a year ago.
 11. **Backtester**: run *Value (earnings yield)*. The start moves to the first day a 10-K is available, and the method panel lists the survivorship bias. Switch to *Custom screen* and combine P/E with momentum.
 12. **Optimizer**: with the example portfolio selected, compare *Maximum Sharpe* with *Your portfolio*, then look at the resampling column to see how unstable the optimal weights are. Switch expected returns to CAPM.
+13. **Earnings Center**: look at NVTK's last 12 quarters, the derived Q4s and the price reaction after each release. Open the calendar tab for projected dates.
+14. **Factor Analysis**: run the example portfolio through *FF5 + momentum* and compare R² with CAPM in the model table.
+15. **Options**: pick *Iron condor* on NVTK, then drag the days-to-expiry slider to watch the curve converge on the payoff at expiry. Type a market price into the implied-volatility solver.
+16. **Thesis Builder**: open the NVTK example (a Hold, with a weighted target below the price). Create a thesis for another company, import its DCF and comps, fill the targets from the DCF cases, and save. Each save adds a version to the history.
 
 ---
 
@@ -282,6 +290,37 @@ The blended value is the median of the five median-multiple implied prices.
 - **Forward P/E** needs analyst estimates, which no free, redistributable source provides, so the column is always blank and says why.
 - **Filters** combine with AND. A missing value fails a numeric filter, and the page reports how many companies each filter excluded for missing data.
 
+### Earnings (`data/earnings_data.py`, `finance/earnings.py`, `earnings_center.py`)
+
+- **Quarters:** SEC XBRL facts are grouped by duration (quarters of 80–100 days, nine-month YTD of 260–285 days, fiscal years of 350–380 days), keeping the value from the **earliest** filing so later restatements don't rewrite history. Q4 = fiscal year − nine-month YTD, marked *derived*. Fiscal years are labelled by the month they end (a 1 January year end counts as December).
+- **Release dates:** the last Item 2.02 8-K filed between the quarter end and its 10-Q/10-K. EDGAR's acceptance time (UTC) is converted to US Eastern to decide whether the release came before the open, during the session or after the close, and so which day is the reaction day.
+- **Reaction:** the close-to-close return over 1 and 3 trading days from the last close before the release, and the excess over the benchmark for the same days.
+- **Surprise:** without licensed consensus estimates, surprise is model-based: SUE = (EPS − EPS four quarters earlier − mean seasonal change) ÷ standard deviation of the 4–8 prior seasonal changes.
+- **Next dates** are last year's date + 52 weeks, labelled as projected.
+- **Tests** (`tests/test_earnings.py`): derived Q4 arithmetic, earliest-filing selection, fiscal-year labelling, release matching, the reaction day across sessions, and SUE against a hand calculation.
+
+### Factor analysis (`data/factor_data.py`, `finance/factors.py`, `factor_analysis.py`)
+
+- **Factors:** daily Fama-French 5 (2×3) and momentum from Kenneth French's data library, cached for a day. In demo mode, the same factors are built from the 13 demo stocks (top-minus-bottom third, equal weight, monthly rebalancing, 75-day filing lag); the page notes that the demo stocks are part of those portfolios, which inflates R².
+- **Regression:** OLS of excess return on the factors, `r − rf = α + Σβ_k f_k + ε`, with Newey-West (Bartlett kernel) standard errors, lags = ⌊4(T/100)^(2/9)⌋. Monthly mode compounds daily returns within each month first.
+- **Outputs:** α annualized (×252 or ×12), R² and adjusted R², residual volatility, contribution to return β_k·mean(f_k), share of variance β_k·cov(f_k, r)/var(r), cumulative contributions, and rolling betas over 252 days or 36 months.
+- **Tests** (`tests/test_factors.py`) reproduce `statsmodels` coefficients, HAC standard errors and R² to machine precision on a simulated series with autocorrelated errors, and check the French CSV parser.
+
+### Options (`finance/options.py`, `options_desk.py`)
+
+- **Pricing:** Black-Scholes-Merton with continuous dividend yield, `C = S e^{−qT} N(d1) − K e^{−rT} N(d2)`, puts by the same formula with signs reversed. Greeks: delta, gamma, theta per calendar day (÷365), vega and rho per 1 percentage point (÷100).
+- **Implied volatility:** Brent's method between 0.01% and 500%, after checking that the price lies inside the no-arbitrage bounds.
+- **Strategies:** payoffs are exact piecewise-linear functions, so break-evens are solved per segment rather than read off a grid, and the slope beyond the highest strike tells whether profit or loss is unbounded. Probability of profit integrates the risk-neutral lognormal over the profitable ranges.
+- **Tests** (`tests/test_options.py`) match Hull's textbook examples (call 4.76, put 0.81; delta 0.522, gamma 0.066, theta −4.31/yr, vega 12.1, rho 8.91), put-call parity, the Greeks against finite differences, the implied-vol round trip, spread, straddle and condor payoffs, and the closed-form probability for a single option.
+
+### Thesis builder (`theses.py`)
+
+- **Storage:** a `theses` row holds the current version; every save that changes something writes a `thesis_revisions` row with the full content, a note and the share price at the time. Saving unchanged content creates no version.
+- **Weighted target** = Σ targetᵢ × probabilityᵢ, shown only when every scenario has a target and the probabilities sum to 100%; otherwise the page says which condition fails.
+- **Imports** are dated snapshots: the DCF is re-run on the server from the model last shown on the DCF page in this browser session (or the default model), and comps from the peers last selected. Each snapshot records its origin and the price at the time.
+- **The data summary** is generated from the statements and ratios, with its source and fiscal years, so the facts in a note are traceable and opinions stay with the user.
+- **Tests** (`tests/test_theses.py`): the seeded example matches the DCF engine, versions and no-op saves, the weighted-target rules, export, and imports using an edited model.
+
 ---
 
 ## Data sources and labelling
@@ -306,6 +345,8 @@ Live mode only uses **legitimate, documented, free** access:
 - All HTTP responses are cached in the database (`api_cache`) and retried with exponential backoff on 429 and 5xx responses. If a provider is down or rate-limited, the last good copy is served instead of an error.
 - In the browser, dashboard, research and chart data refresh themselves on the same interval while the market is open and the tab is visible. The numbers change in place, without loading states.
 - **Company logos** for about 60 well-known US issuers are each company's own site icon, loaded by the browser from Google's public favicon service (`frontend/src/components/CompanyLogo.tsx` lists them). Every other ticker, including all demo companies and ETFs, shows a neutral two-letter monogram, so no logo is ever guessed. No user data is sent; the request contains only the company's domain.
+- **Earnings** use the same SEC data: XBRL facts for results and the submissions feed for 8-K and 10-Q/10-K links. No consensus estimates, guidance or transcripts are used, because none has a free source that may be redistributed.
+- **Factor returns** come from the [Kenneth R. French data library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html), which is free for research and teaching. The files are downloaded once a day and only factor returns are shown.
 - **Company names** from EDGAR that are stored in capitals ("MICROSOFT CORP") are shown in title case ("Microsoft Corp."); names that already use mixed case are left as filed.
 
 ### Turning live mode on
@@ -340,11 +381,11 @@ To test live mode without keys or network access, `backend/tests/fake_upstream.p
 ## Testing
 
 ```bash
-cd backend && pytest          # 69 tests
+cd backend && pytest          # 155 tests
 ```
 
 ```bash
-cd frontend && npm test       # 19 tests (Vitest + Testing Library)
+cd frontend && npm test       # 35 tests (Vitest + Testing Library)
 ```
 
 ```bash
@@ -408,19 +449,23 @@ capitallens/
 │   ├── app/
 │   │   ├── main.py              # FastAPI routes, error mapping, seeding
 │   │   ├── config.py            # env-based settings
-│   │   ├── db.py                # SQLAlchemy models: portfolios, API cache
+│   │   ├── db.py                # SQLAlchemy models: portfolios, theses and revisions, API cache
 │   │   ├── analysis.py          # orchestration: research, DCF defaults, comps, portfolio, MC
 │   │   ├── screening.py         # screener universe rows and Excel export
 │   │   ├── backtesting.py       # backtest loading, disclosures
 │   │   ├── optimization.py      # optimizer inputs, model portfolios
-│   │   ├── data/                # demo generator, SEC/Tiingo clients, macro (Treasury/NY Fed/BLS/FRED), rate limiter, routing service
-│   │   ├── finance/             # ratios, wacc, dcf, comps, timeseries, portfolio, montecarlo, screener, backtest, optimize
+│   │   ├── earnings_center.py   # earnings history, reactions, calendar
+│   │   ├── factor_analysis.py   # factor regressions for companies and portfolios
+│   │   ├── options_desk.py      # option defaults from market data, strategy runs
+│   │   ├── theses.py            # thesis storage, revisions, DCF/comps imports, export
+│   │   ├── data/                # demo generator, SEC/Tiingo clients, macro (Treasury/NY Fed/BLS/FRED), earnings, French factors, rate limiter, routing service
+│   │   ├── finance/             # ratios, wacc, dcf, comps, timeseries, portfolio, montecarlo, screener, backtest, optimize, earnings, factors, options
 │   │   ├── ai/                  # retrieval context + assistant (LLM and rule-based) + grounding
 │   │   └── reports/             # report data builder, PDF, Excel (live formulas)
 │   ├── tests/                   # pytest suite
 │   └── Dockerfile
 ├── frontend/
-│   ├── src/app/                 # pages: dashboard, screener, macro, research, dcf, comps, assistant, backtest, risk, portfolio, optimizer, reports
+│   ├── src/app/                 # pages: dashboard, screener, macro, research, dcf, comps, earnings, thesis, assistant, backtest, factors, risk, options, portfolio, optimizer, reports
 │   ├── src/components/          # shell, UI kit, charts (candles, heatmap), markdown, ticker search
 │   ├── src/lib/                 # API client, hooks (live recalculation, storage), formatters
 │   ├── src/__tests__/           # Vitest suite
@@ -445,8 +490,9 @@ capitallens/
 8. Next.js UI for all eight modules, in light and dark modes and responsive.
 9. Docker, documentation and screenshots.
 10. Stock screener, macro dashboard, strategy backtester and portfolio optimizer, with the sidebar grouped into Markets, Equity Research, Quantitative Analytics, Portfolio Management and Reports.
+11. Earnings center, investment thesis builder, factor analysis and options analytics.
 
-**Planned next** (from the expansion brief, not yet built): earnings center, investment-thesis builder, factor analysis, options analytics, three-statement model, FP&A workspace, M&A and LBO models.
+**Planned next** (from the expansion brief, not yet built): three-statement model, FP&A workspace, M&A and LBO models, then the product improvements (customizable dashboards, alerts, glossary, onboarding, accounts).
 
 **Other ideas:**
 
@@ -469,6 +515,9 @@ capitallens/
   - Stock-based compensation is treated as a real cost (not added back).
   - Leases, minorities and pensions are not modelled separately.
 - **Portfolio analytics** assumes no taxes, fees or cash interest, and dividends are held as cash rather than reinvested.
+- **Earnings** have no analyst estimates, guidance or transcripts (licensed data), so "surprise" is against a statistical model, not consensus. Next release dates are projections.
+- **Factor analysis** in demo mode uses factors built from the 13 demo stocks themselves, which overstates how well the models fit. Live mode uses the published French factors, which lag by a month or two.
+- **Options** are theoretical European prices with one constant volatility; no option-chain data is used, and early exercise of American options is ignored.
 - **Monte Carlo** assumes stationary returns and constant correlations. Correlations rise in crises, so tail risk is likely understated.
 - **The AI assistant** is limited to the retrieved data. Its grounding check catches unsupported numbers, not flawed reasoning. Always review its output.
 - **Not investment advice.** CapitalLens is a student portfolio project for learning and demonstration.
