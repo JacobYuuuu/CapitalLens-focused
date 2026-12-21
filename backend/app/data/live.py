@@ -330,6 +330,70 @@ def sec_financials(ticker: str, years: int = 5) -> tuple[dict, dict]:
     return fin, prof
 
 
+PIT_LINES = {"revenue": ("income_statement", False), "net_income": ("income_statement", False),
+             "eps_diluted": ("income_statement", False), "shares_diluted": ("income_statement", False),
+             "operating_income": ("income_statement", False), "total_equity": ("balance_sheet", True),
+             "long_term_debt": ("balance_sheet", True), "short_term_debt": ("balance_sheet", True),
+             "operating_cash_flow": ("cash_flow", False), "capital_expenditures": ("cash_flow", False)}
+
+
+def _original_annual_facts(facts: dict, tag: str, instant: bool) -> dict[str, dict]:
+    """{period_end: fact} keeping the EARLIEST annual filing of each period - the value as first
+    reported, before any restatement in a later 10-K's comparative columns."""
+    node = facts.get("us-gaap", {}).get(tag)
+    if not node:
+        return {}
+    out: dict[str, dict] = {}
+    for f in next(iter(node["units"].values())):
+        if f.get("form") not in ("10-K", "10-K/A", "20-F", "40-F") or f.get("fp") != "FY":
+            continue
+        if not instant:
+            if "start" not in f:
+                continue
+            if not 350 <= (dt.date.fromisoformat(f["end"]) - dt.date.fromisoformat(f["start"])).days <= 380:
+                continue
+        prev = out.get(f["end"])
+        if prev is None or f["filed"] < prev["filed"]:
+            out[f["end"]] = f
+    return out
+
+
+def sec_pit_fundamentals(ticker: str) -> list[dict]:
+    """Point-in-time annual fundamentals: one record per fiscal year with the values as originally
+    filed and ``available`` = the filing date of the first 10-K that reported revenue for that year.
+    A backtest may use a record only on or after that date."""
+    t = ticker.upper()
+    m = sec_ticker_map().get(t)
+    if not m:
+        raise DataUnavailable(f"{t} was not found in the SEC EDGAR ticker list.")
+    cik = f"{m['cik']:010d}"
+    facts, _ = _http_get_json(f"{get_settings().sec_base_url}/api/xbrl/companyfacts/CIK{cik}.json",
+                              bucket=SEC_BUCKET, headers=_sec_headers(), cache_key=f"sec:facts:{cik}",
+                              ttl=get_settings().cache_ttl_seconds)
+    f = facts.get("facts", {})
+    by_line: dict[str, dict[str, dict]] = {}
+    for line, (stmt, instant) in PIT_LINES.items():
+        merged: dict[str, dict] = {}
+        for tag in TAGS[stmt][line]:
+            for end, fact in _original_annual_facts(f, tag, instant).items():
+                merged.setdefault(end, fact)          # first tag in priority order wins
+        by_line[line] = merged
+    records = []
+    for end, rev in sorted(by_line["revenue"].items()):
+        rec: dict[str, Any] = {"period_end": end, "fiscal_year": _fiscal_year(end), "available": rev["filed"], "accession": rev["accn"]}
+        for line in PIT_LINES:
+            fact = by_line[line].get(end)
+            if fact is None:
+                rec[line] = None
+                continue
+            v = float(fact["val"])
+            if line not in PER_SHARE:
+                v /= 1e6
+            rec[line] = -abs(v) if line in NEGATE else v
+        records.append(rec)
+    return records
+
+
 # ------------------------------------------------------------------------------ Tiingo
 def tiingo_prices(ticker: str, start: str = "2019-01-01") -> dict:
     key = get_settings().tiingo_api_key

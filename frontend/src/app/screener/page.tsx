@@ -104,7 +104,7 @@ function Screener({ data }: { data: ScreenerOut }) {
       {exportErr && <div className="mb-3"><Notice tone="warn">{exportErr}</Notice></div>}
 
       <div className="grid gap-3 xl:grid-cols-[288px_minmax(0,1fr)]">
-        <div className="space-y-3">
+        <div className="grid content-start gap-3 md:grid-cols-2 xl:grid-cols-1">
           <Card title="Strategy" subtitle={activePreset?.description ?? (active.startsWith("saved:") ? "Saved strategy" : "Your own filters")}>
             <div role="group" aria-label="Preset strategy" className="flex flex-wrap gap-1">
               {presetOpts.map((o) => {

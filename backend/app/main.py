@@ -352,3 +352,39 @@ def macro_dashboard():
         return clean(macro.dashboard())
     except DataUnavailable as e:
         raise HTTPException(503, str(e)) from e
+
+
+# ---------------------------------------------------------------------------- backtester
+class BacktestBody(BaseModel):
+    strategy: Literal["buy_hold", "equal_weight", "market_cap", "ma_crossover", "momentum", "value", "growth", "dividend", "screen"]
+    tickers: list[str] | None = Field(default=None, max_length=30)
+    benchmark: str | None = Field(default=None, max_length=12)
+    start: str | None = None
+    end: str | None = None
+    initial_capital: float = Field(default=100_000, gt=0, le=1e12)
+    rebalance: Literal["daily", "weekly", "monthly", "quarterly", "annual"] = "monthly"
+    cost_bps: float = Field(default=10, ge=0, le=500)
+    max_weight: float = Field(default=1.0, gt=0, le=1)
+    cash_weight: float = Field(default=0.0, ge=0, lt=1)
+    cash_rate: float = Field(default=0.0, ge=0, le=0.2)
+    top_n: int = Field(default=5, ge=1, le=30)
+    fast: int = Field(default=50, ge=2, le=400)
+    slow: int = Field(default=200, ge=3, le=500)
+    filters: list[dict] = Field(default_factory=list, max_length=20)
+
+
+@app.get("/api/backtest/defaults")
+def backtest_defaults():
+    from . import backtesting
+    return clean(backtesting.defaults())
+
+
+@app.post("/api/backtest")
+def backtest_run(body: BacktestBody):
+    from . import backtesting
+    try:
+        return clean(backtesting.run(body.model_dump()))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    except DataUnavailable as e:
+        raise HTTPException(503, str(e)) from e
