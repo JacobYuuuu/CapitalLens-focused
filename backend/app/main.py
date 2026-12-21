@@ -652,3 +652,25 @@ def statement_model_run(body: StatementModelBody):
         return clean(statement_model.run(body.ticker, body.assumptions, body.wacc))
     except (ValueError, TypeError) as e:
         raise HTTPException(422, str(e)) from e
+
+
+# ------------------------------------------------------------------ LBO
+class LBOBody(BaseModel):
+    ticker: str | None = None
+    assumptions: dict
+    target_irr: float = 0.20
+
+
+@app.get("/api/lbo/{ticker}/defaults")
+def lbo_defaults(ticker: str):
+    from . import lbo_model
+    return clean(lbo_model.defaults(ticker))
+
+
+@app.post("/api/lbo")
+def lbo_run(body: LBOBody):
+    from . import lbo_model
+    try:
+        return clean(lbo_model.run(body.ticker, body.assumptions, body.target_irr))
+    except (ValueError, TypeError) as e:
+        raise HTTPException(422, str(e)) from e

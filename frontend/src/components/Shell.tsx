@@ -1,7 +1,7 @@
 "use client";
 import clsx from "clsx";
 import {
-  Activity, Bot, Calculator, CalendarClock, FileText, Filter, Table2, History, Landmark, ChevronsLeft, ChevronsRight, FileDown, Layers, LayoutDashboard, LineChart, Menu, Moon, PieChart, Scale, Sigma, Sun, Wallet, X,
+  Activity, Bot, Building2, Calculator, CalendarClock, FileText, Filter, Table2, History, Landmark, ChevronsLeft, ChevronsRight, FileDown, Layers, LayoutDashboard, LineChart, Menu, Moon, PieChart, Scale, Sigma, Sun, Wallet, X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -29,12 +29,13 @@ const NAV = [
   { href: "/risk", label: "Monte Carlo", icon: Activity, group: "Quantitative Analytics" },
   { href: "/options", label: "Options", icon: Sigma, group: "Quantitative Analytics" },
   { href: "/model", label: "Three-Statement Model", icon: Table2, group: "Corporate Finance" },
+  { href: "/lbo", label: "LBO Model", icon: Building2, group: "Corporate Finance" },
   { href: "/portfolio", label: "Portfolio", icon: Wallet, group: "Portfolio Management" },
   { href: "/optimizer", label: "Optimizer", icon: PieChart, group: "Portfolio Management" },
   { href: "/reports", label: "Reports", icon: FileDown, group: "Reports" },
 ];
 /** Pages that work on the active company; elsewhere, picking a company opens its research page. */
-const COMPANY_PAGES = ["/research", "/dcf", "/comps", "/earnings", "/thesis", "/assistant", "/options", "/model", "/reports"];
+const COMPANY_PAGES = ["/research", "/dcf", "/comps", "/earnings", "/thesis", "/assistant", "/options", "/model", "/lbo", "/reports"];
 
 /**
  * Brand mark: a research lens with a rising price line inside it, on an emerald tile.
