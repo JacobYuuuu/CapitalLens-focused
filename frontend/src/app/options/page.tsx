@@ -93,7 +93,7 @@ function Workspace({ defs }: { defs: OptDefaults }) {
 
           <Card title="Legs" subtitle="Leave the premium blank to use the model price." className="md:col-span-2 xl:col-span-1" bodyClass="p-0">
             <table className="w-full table-fixed text-[12px]">
-              <colgroup><col className="w-[76px]" /><col className="w-[74px]" /><col className="w-[60px]" /><col className="w-[82px]" /><col className="w-[82px]" /><col className="hidden md:table-column xl:hidden" /><col className="w-[30px]" /></colgroup>
+              <colgroup><col className="w-[70px]" /><col className="w-[70px]" /><col className="w-[54px]" /><col className="w-[78px]" /><col className="w-[78px]" /><col className="hidden md:table-column xl:hidden" /><col className="w-[30px]" /></colgroup>
               <thead><tr className="border-b border-line text-left text-[11px] text-muted">
                 <th className="py-1.5 pl-3 font-medium">Side</th><th className="font-medium">Type</th><th className="text-right font-medium">Qty</th>
                 <th className="text-right font-medium">Strike</th><th className="pr-1 text-right font-medium">Premium</th><th className="hidden pl-3 font-medium md:table-cell xl:hidden">Position</th><th />

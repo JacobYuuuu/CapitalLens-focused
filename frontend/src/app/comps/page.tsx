@@ -30,7 +30,7 @@ function FootballField({ out }: { out: CompsOut }) {
   return mounted ? (
     <>
       <ResponsiveContainer width="100%" height={60 + rows.length * 38}>
-        <BarChart data={rows} layout="vertical" margin={{ left: 10, right: 70 }}>
+        <BarChart data={rows} layout="vertical" margin={{ top: 18, left: 10, right: 70 }}>
           <CartesianGrid {...gridProps} horizontal={false} vertical />
           <XAxis type="number" domain={[0, max]} {...axisProps} tickFormatter={(v) => `$${Number(v).toFixed(0)}`} />
           <YAxis type="category" dataKey="label" {...axisProps} width={80} tick={textTick} />
@@ -44,7 +44,7 @@ function FootballField({ out }: { out: CompsOut }) {
             <LabelList dataKey="high" position="right" formatter={(v: unknown) => usd(Number(v), 0)} fill="var(--muted)" fontSize={11} />
           </Bar>
           <ReferenceLine x={price} stroke="var(--s3)" strokeWidth={2} strokeDasharray="4 3" label={{ value: `price ${usd(price, 0)}`, fill: "var(--fg)", fontSize: 11, position: "top" }} />
-          {out.blended_implied_price !== null && <ReferenceLine x={out.blended_implied_price} stroke="var(--s1)" strokeWidth={2} label={{ value: "blended", fill: "var(--fg)", fontSize: 11, position: "insideBottomRight" }} />}
+          {out.blended_implied_price !== null && <ReferenceLine x={out.blended_implied_price} stroke="var(--s1)" strokeWidth={2} />}
         </BarChart>
       </ResponsiveContainer>
       <div className="flex flex-wrap gap-x-4 gap-y-1"><LegendDot color="var(--s2)" label="Implied price, peer 25th–75th pct. multiple" /><LegendDot line color="var(--s3)" label="Current price" /><LegendDot line color="var(--s1)" label="Blended (median of medians)" /></div>
@@ -157,7 +157,7 @@ export default function CompsPage() {
               ))} />
           </Card>
 
-          <div className="grid gap-3 xl:grid-cols-2">
+          <div className="grid gap-3 2xl:grid-cols-2">
             <Card title="Implied share price by multiple" bodyClass="p-0" subtitle="Equity multiples: M × metric ÷ shares · EV multiples: (M × metric − net debt) ÷ shares">
               <Table head={<tr><th className="min-w-[160px]">Multiple</th><th className="text-right">Target</th><th className="text-right">Peer median</th><th className="text-right">Implied price</th><th className="hidden text-right 2xl:table-cell">Implied (mean)</th><th className="text-right">vs price</th></tr>}>
                 {out.implied_prices.map((r) => (

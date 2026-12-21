@@ -49,10 +49,10 @@ function KpiStrip({ indices, stocks, sectors, port }: { indices?: Quote[]; stock
       <Stat size="lg" label={bm ? `${bm.ticker} YTD` : "YTD"} value={bm ? <Delta value={bm.return_ytd} arrow={false} digits={1} /> : dash}
         sub={bm ? <>1Y <Delta value={bm.return_1y} arrow={false} digits={1} /></> : undefined} />
       <Stat size="lg" label="Breadth (coverage)" value={stocks ? <><span className="text-pos">{adv}</span><span className="px-1 text-faint">/</span><span className="text-neg">{dec}</span></> : dash}
-        sub={stocks ? `advancers / decliners of ${stocks.length}` : undefined} />
-      <Stat size="lg" label="Median P/E · EV/EBITDA" value={pes.length ? `${mult(median(pes))} · ${mult(median(evs))}` : dash} sub="coverage universe, trailing FY" hint="Excludes negative and >100x multiples" />
+        sub={stocks ? `up / down, of ${stocks.length} stocks` : undefined} hint="Advancers / decliners on the day across the coverage universe" />
+      <Stat size="lg" label="Median P/E" value={pes.length ? mult(median(pes)) : dash} sub={evs.length ? `EV/EBITDA ${mult(median(evs))}` : undefined} hint="Coverage-universe medians on trailing fiscal-year figures; excludes negative and >100x multiples" />
       <Stat size="lg" label="Leading sector (1M)" value={best ? <Delta value={best["1M"] as number} arrow={false} digits={1} /> : dash} sub={best ? String(best.sector) : undefined} />
-      <Stat size="lg" label={port.analysis?.is_demo ? "Model portfolio · demo" : "Model portfolio"} value={s ? usd(s.total_value as number, 0) : port.loading ? <span className="skeleton inline-block h-4 w-24 rounded-sm" /> : dash}
+      <Stat size="lg" label={port.analysis?.is_demo ? "Portfolio (demo)" : "Model portfolio"} value={s ? usd(s.total_value as number, 0) : port.loading ? <span className="skeleton inline-block h-4 w-24 rounded-sm" /> : dash}
         sub={s ? <>Total return <Delta value={s.total_return as number} arrow={false} digits={1} /></> : undefined} />
     </StatGrid>
   );

@@ -186,7 +186,7 @@ export default function MergerPage() {
         <div className="min-w-0 space-y-3">
           {!out || !tx ? (!error && <Loading rows={12} />) : (
             <>
-              <div className="grid gap-3 lg:grid-cols-2">
+              <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
                 <Card title="Sources and uses" subtitle={out.checks.sources_equal_uses ? "Sources equal uses ✓" : "Sources do not equal uses"} bodyClass="p-0">
                   <table className="tbl dense">
                     <thead><tr><th>Sources</th><th className="text-right">$m</th><th className="text-right">%</th></tr></thead>

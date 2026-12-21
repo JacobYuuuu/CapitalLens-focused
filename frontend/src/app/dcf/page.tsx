@@ -194,11 +194,11 @@ export default function DcfPage() {
               </StatGrid>
 
               <Card title="Free cash flow projection" subtitle="USD millions · click a row to expand its formulas" bodyClass="p-0">
-                <Table head={<tr><th>USD m</th>{r.projections.map((p) => <th key={p.year} className="text-right">FY{p.year}E</th>)}</tr>}>
+                <Table dense head={<tr><th>USD m</th>{r.projections.map((p) => <th key={p.year} className="text-right">FY{p.year}E</th>)}</tr>}>
                   {ROWS.map(([k, l, kind]) => (
                     [<tr key={k} onClick={() => setOpenRow(openRow === k ? null : k)} aria-expanded={r.projections[0].formulas[k as string] ? openRow === k : undefined}
                       className={clsx("cursor-pointer", k === "ufcf" ? "total" : (k === "pv_ufcf" || k === "nopat" || k === "revenue" || k === "ebit") && "sub", k === "nopat" && "sep", kind === "pct" && "text-muted")}>
-                      <td className="whitespace-pre">{l} <span className="font-mono text-[10.5px] text-accent">{r.projections[0].formulas[k as string] ? (openRow === k ? "▾" : "ƒ") : ""}</span></td>
+                      <td className="min-w-[150px] whitespace-pre-wrap">{l} <span className="font-mono text-[10.5px] text-accent">{r.projections[0].formulas[k as string] ? (openRow === k ? "▾" : "ƒ") : ""}</span></td>
                       {r.projections.map((p) => <td key={p.year} className="text-right">{kind === "pct" ? pct(p[k] as number) : kind === "df" ? (p[k] as number).toFixed(4) : fin(p[k] as number)}</td>)}
                     </tr>,
                     openRow === k && r.projections[0].formulas[k as string] ? (
@@ -265,7 +265,7 @@ export default function DcfPage() {
               </div>
 
               <Card title="Bull / base / bear scenarios" subtitle="Each scenario shifts the base assumptions; edit shifts and probabilities (must sum to 100%)">
-                <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+                <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_400px]">
                   <Table head={<tr><th>Scenario</th><th className="text-right">Growth Δ</th><th className="text-right">Margin Δ</th><th className="text-right">WACC Δ</th><th className="text-right">g Δ</th><th className="text-right">Multiple Δ</th><th className="text-right">Prob.</th><th className="text-right">Value</th><th className="text-right">Upside</th></tr>}>
                     {scen.map((s, i) => {
                       const res = out!.scenarios.scenarios[i];

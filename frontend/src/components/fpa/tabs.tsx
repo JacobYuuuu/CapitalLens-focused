@@ -55,7 +55,7 @@ export function BudgetTab({ o }: { o: Overview }) {
           : <Stat label="Operating margin" value={pct(r.operating_profit.actual / r.total_revenue.actual, 1)} sub={`budget ${pct(r.operating_profit.budget / r.total_revenue.budget, 1)}`} />}
       </StatGrid>
 
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      <div className="grid gap-3 2xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <Card title="Budget vs actual" subtitle={`${periodLabel(o)} · ${o.dataset.units} · F favorable, U unfavorable, dot = material`} bodyClass="p-0">
           <div className="overflow-x-auto">
             <table className="tbl dense min-w-[560px]">

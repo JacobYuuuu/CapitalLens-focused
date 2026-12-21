@@ -90,7 +90,7 @@ function Results({ d, loading }: { d: FactorOut; loading: boolean }) {
         <Stat size="lg" label="Observations" value={d.observations.toLocaleString()} sub={`Newey-West lags ${d.hac_lags}`} />
       </StatGrid>
 
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <div className="grid gap-3 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <Card title="Regression results" subtitle="Coefficients with Newey-West standard errors. *** p<0.01, ** p<0.05, * p<0.10" bodyClass="overflow-x-auto p-0">
           <table className="w-full min-w-[620px] text-[12px]">
             <thead><tr className="border-b border-line text-[11px] text-muted">

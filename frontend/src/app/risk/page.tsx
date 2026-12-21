@@ -170,7 +170,7 @@ export default function RiskPage() {
                   </Card>
                 </div>
               )}
-              <div className="grid gap-3 xl:grid-cols-2">
+              <div className="grid gap-3 2xl:grid-cols-2">
                 <Card title="Percentile table" subtitle="Terminal value and return over the horizon" bodyClass="p-0">
                   <Table head={<tr><th>Percentile</th><th className="text-right">Portfolio value</th><th className="text-right">Return</th><th className="text-right">P&amp;L</th></tr>}>
                     {Object.entries(mc.terminal.percentiles).map(([k, v]) => (

@@ -240,7 +240,7 @@ function Results({ out, stale, running }: { out: BacktestOut; stale: boolean; ru
 
       <div className="grid gap-3 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Card title="Monthly returns" subtitle="Strategy total return by calendar month · the year column compares with the benchmark">
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_150px]">
+          <div className="grid gap-3 2xl:grid-cols-[minmax(0,1fr)_150px]">
             <Heatmap rowLabels={years.map(String)} colLabels={MON} values={grid} color={perfColor} format={(v) => (v === null ? "" : (v * 100).toFixed(1))} />
             <table className="tbl dense self-start">
               <thead><tr><th>Year</th><th className="text-right">Strat.</th><th className="text-right">{out.benchmark}</th></tr></thead>
