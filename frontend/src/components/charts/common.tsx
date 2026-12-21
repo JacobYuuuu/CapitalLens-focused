@@ -1,0 +1,85 @@
+"use client";
+import { useId, useSyncExternalStore } from "react";
+
+export const SERIES = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s6)"];
+export const axisProps = { stroke: "var(--border)", tick: { fill: "var(--muted)", fontSize: 10.5 }, tickLine: false, axisLine: false } as const;
+/** Tick style for category (text) axes: Inter instead of the numeric mono face. */
+export const textTick = { fill: "var(--fg-2)", fontSize: 11.5, style: { fontFamily: "var(--font-inter), ui-sans-serif, sans-serif" } } as const;
+export const gridProps = { stroke: "var(--grid)", strokeDasharray: "0", vertical: false } as const;
+export const tooltipStyle = {
+  contentStyle: {
+    background: "var(--panel)", border: "1px solid var(--border-strong)", borderRadius: 5, fontSize: 11.5, color: "var(--fg)",
+    padding: "6px 9px", boxShadow: "var(--shadow-pop)", fontFamily: "var(--font-jetbrains), ui-monospace, monospace",
+  },
+  labelStyle: { color: "var(--muted)", fontWeight: 500, marginBottom: 3, fontFamily: "var(--font-inter), sans-serif", fontSize: 11 },
+  itemStyle: { color: "var(--fg)", padding: "1px 0" },
+  cursor: { stroke: "var(--faint)", strokeWidth: 1, strokeDasharray: "3 3" },
+  animationDuration: 120,
+} as const;
+
+/** Wrapper for custom tooltip content so every chart's hover card looks the same. */
+export function TipCard({ title, children }: { title?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="rounded-[5px] border border-line-strong bg-panel px-2.5 py-1.5 text-[11.5px] shadow-pop">
+      {title && <div className="mb-1 text-[11px] font-medium text-muted">{title}</div>}
+      <div className="num">{children}</div>
+    </div>
+  );
+}
+
+/** Recharts measures the DOM, so render charts only after mount (avoids SSR size warnings). */
+const noopSubscribe = () => () => {};
+export function useMounted() {
+  return useSyncExternalStore(noopSubscribe, () => true, () => false);
+}
+
+/** Diverging cell colour: blue (positive) <-> red (negative) through a neutral gray midpoint. */
+export function divergingColor(v: number | null, maxAbs: number) {
+  if (v === null || !Number.isFinite(v)) return "var(--panel-2)";
+  const t = Math.min(1, Math.abs(v) / (maxAbs || 1));
+  const pole = v >= 0 ? "var(--div-pos)" : "var(--div-neg)";
+  return `color-mix(in oklab, ${pole} ${Math.round(t * 85)}%, var(--div-mid))`;
+}
+
+/** Performance colour: emerald for gains, muted red for losses, scaled by magnitude. */
+export function perfColor(v: number | null, maxAbs: number) {
+  if (v === null || !Number.isFinite(v)) return "var(--panel-2)";
+  const t = Math.min(1, Math.abs(v) / (maxAbs || 1));
+  const pole = v >= 0 ? "var(--up)" : "var(--down)";
+  return `color-mix(in oklab, ${pole} ${Math.round(12 + t * 58)}%, var(--panel))`;
+}
+
+export function Sparkline({ values, width = 120, height = 32, area = false }: { values: number[]; width?: number; height?: number; area?: boolean }) {
+  const id = "spk" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  if (values.length < 2) return <svg width={width} height={height} aria-hidden="true" />;
+  const min = Math.min(...values), max = Math.max(...values);
+  const xy = values.map((v, i) => [(i / (values.length - 1)) * width, height - 2 - ((v - min) / (max - min || 1)) * (height - 4)] as const);
+  const pts = xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const up = values[values.length - 1] >= values[0];
+  const color = up ? "var(--up)" : "var(--down)";
+  return (
+    <svg width={width} height={height} aria-hidden="true" className="block overflow-visible">
+      {area && (
+        <>
+          <defs>
+            <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor={color} stopOpacity={0.18} />
+              <stop offset="1" stopColor={color} stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <polygon points={`0,${height} ${pts} ${width},${height}`} fill={`url(#${id})`} />
+        </>
+      )}
+      <polyline points={pts} fill="none" stroke={color} strokeWidth={1.25} strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function LegendDot({ color, label, line }: { color: string; label: React.ReactNode; line?: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[11.5px] text-fg-2">
+      {line ? <span className="h-0.5 w-3 rounded-full" style={{ background: color }} /> : <span className="h-2 w-2 rounded-[2px]" style={{ background: color }} />}
+      {label}
+    </span>
+  );
+}

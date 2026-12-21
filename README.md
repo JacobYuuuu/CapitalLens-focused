@@ -1,0 +1,425 @@
+# CapitalLens
+
+**A financial research and portfolio analytics platform: three-statement company research, an interactive DCF with a CAPM-based WACC, comparable-company valuation, portfolio performance and risk attribution, Monte Carlo VaR, a source-grounded AI research assistant, and PDF / Excel report generation.**
+
+Built with Next.js + TypeScript on the front end and Python (FastAPI, NumPy, pandas, SciPy) on the back end. It runs fully offline in **demo mode**, with no paid APIs. Live fundamentals come from **SEC EDGAR**, and live prices from **Tiingo's** free tier.
+
+> **Educational project, not investment advice.** Demo-mode companies are fictional, and every screen that shows their data carries a **DEMO DATA** label.
+
+![Dashboard](docs/screenshots/dashboard.jpg)
+
+---
+
+## Contents
+
+1. [What it does](#what-it-does)
+2. [Quick start](#quick-start)
+3. [A two-minute tour for reviewers](#a-two-minute-tour-for-reviewers)
+4. [Architecture](#architecture)
+5. [Financial methodology](#financial-methodology)
+6. [Data sources and labelling](#data-sources-and-labelling)
+7. [AI research assistant: grounding design](#ai-research-assistant-grounding-design)
+8. [Testing](#testing)
+9. [Configuration](#configuration)
+10. [Deployment](#deployment)
+11. [Project structure](#project-structure)
+12. [Roadmap](#roadmap)
+13. [Limitations](#limitations)
+
+---
+
+## What it does
+
+| Module | Highlights |
+|---|---|
+| **Market dashboard** | Index cards with 6-month sparklines, an interactive candlestick chart with volume and 50/200-day SMAs (1M to MAX; weekly bars past 300 sessions), sector performance across 1D, 1M, 3M, YTD and 1Y, a persistent watchlist, and a sortable valuation table. |
+| **Company research** | Five years of income statement, balance sheet and cash flow, shown as-reported, common-size or year-over-year. Growth, gross/operating/net margins, ROE, ROA, ROIC, leverage, liquidity, P/E, EV/EBITDA, P/S and P/B, with a competitor table. Every block shows its source, reporting period and as-of date. |
+| **DCF valuation** | Five-year unlevered FCF projection with per-year growth, margin, D&A and capex inputs, plus tax and ΔNWC. A CAPM WACC calculator. Perpetuity-growth and exit-multiple terminal values, each cross-checked against the other. A mid-year convention toggle. The full EV → equity → per-share bridge. Two WACC sensitivity grids (vs g and vs exit multiple) and editable bull/base/bear scenarios with probability weights. Everything recalculates as you type, and any line expands to show its arithmetic. |
+| **Comparable companies** | Toggle peers to see trading and operating multiples with peer median and mean. Outlier multiples (negative or >100x) are excluded as not meaningful. Implied share price is shown for each multiple, alongside a football-field chart and peer bar charts. |
+| **Portfolio analytics** | Saved portfolios (PostgreSQL or SQLite). Time-weighted return including dividends, with split-adjusted share counts and benchmark alignment. Also: annualized return and volatility, Sharpe, Sortino, beta, Jensen's alpha, tracking error, information ratio, max drawdown, correlation matrix, sector allocation, contribution by position, and a data-quality report. |
+| **Monte Carlo risk** | 10,000 correlated paths (multivariate normal, Student-t ν=5, or historical bootstrap) with adjustable horizon, lookback, seed and return/volatility overrides. Shows a fan chart, the terminal distribution, VaR and CVaR at 95% and 99%, a percentile table and the model's limitations. |
+| **AI research assistant** | Summaries, ratio explanations, trend analysis, valuation walkthroughs, risk screens, comparisons and full equity-research reports. All of it is built from retrieved data with `[S#]` citations and a grounding check on every number. Runs with Claude when an API key is set, otherwise with a deterministic rule-based analyst. |
+| **Reports** | A PDF report (ReportLab + matplotlib) and an Excel workbook whose DCF sheet uses **live Excel formulas** (blue inputs, black formulas). A test checks that its result matches the Python engine. |
+
+| | |
+|---|---|
+| ![DCF](docs/screenshots/dcf.jpg) | ![Sensitivity](docs/screenshots/dcf-sensitivity.jpg) |
+| ![Comps](docs/screenshots/comps.jpg) | ![Portfolio](docs/screenshots/portfolio.jpg) |
+| ![Monte Carlo](docs/screenshots/monte-carlo.jpg) | ![AI assistant](docs/screenshots/assistant.jpg) |
+| ![Research](docs/screenshots/research.jpg) | ![Light mode](docs/screenshots/research-light.jpg) |
+
+---
+
+## Quick start
+
+### Option A: Docker (one command)
+
+```bash
+docker compose up --build
+```
+
+Open <http://localhost:3000>. This starts PostgreSQL 17, the FastAPI backend (port 8000, docs at `/docs`) and the Next.js frontend. No keys are needed.
+
+### Option B: run locally
+
+Requirements: Python 3.13+ and Node 22+.
+
+```bash
+# Backend
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+uvicorn app.main:app --reload --port 8000
+```
+
+```bash
+# Frontend (second terminal)
+cd frontend
+npm install
+npm run dev
+```
+
+Open <http://localhost:3000>. The backend uses a local SQLite file unless `DATABASE_URL` points to PostgreSQL.
+
+---
+
+## A two-minute tour for reviewers
+
+Everything below works straight after start-up, using the demo universe as of **2026-12-18**.
+
+1. **Dashboard**: click a watchlist row to chart it. Switch candles and line or change the range.
+2. **Company Research → NVTK (Novatek Software)**: flip the income statement to *% of revenue*, then *YoY change*, and scroll to the ratio table.
+3. **DCF Valuation**: the default model (every input derived from NVTK's own history, hover a label for the rationale) values NVTK at about **$138.62 vs a $209.53 price**. Raise year-1 growth to 20% and watch every output update. Click *Unlevered free cash flow* to see the formula for each year. Compare the two sensitivity grids: the exit-multiple method implies far more value, and the cross-check panel explains why.
+4. **Comparable Companies**: peers imply about **$188.75**. Add MRDV to the peer set and watch the medians move. QNTV's 596x P/E is shown as NM and excluded from the statistics.
+5. **Portfolio Analytics**: the *Example Growth & Income* portfolio holds nine positions bought between 2021 and 2023. It includes a **4:1 split** (HLXS, 2024-06-10), an **IPO mid-history** (QNTV, 2022-03-15), several dividend payers, and a stock with **missing price days** (PNHR). The data-quality panel shows how each is handled.
+6. **Monte Carlo Risk**: switch Normal → Student-t → Bootstrap and compare VaR. Change the horizon to 5Y.
+7. **AI Research Assistant**: run *Equity research report*. Every number links to a source, and the grounding panel reports how many figures were traced.
+8. **Report Generator**: download the PDF and the Excel workbook. In Excel, change a blue input on the *DCF* sheet and the valuation recalculates.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI["Next.js 16 · React 19 · TypeScript<br/>Tailwind v4 · Recharts"]
+  end
+  subgraph Web["Next.js server"]
+    RW["/api/* rewrite (same-origin proxy)"]
+  end
+  subgraph API["FastAPI (Python)"]
+    R["Routes<br/>main.py"]
+    A["analysis.py<br/>(orchestration)"]
+    F["finance/<br/>ratios · wacc · dcf · comps<br/>timeseries · portfolio · montecarlo"]
+    D["data/service.py<br/>demo ⇄ live routing"]
+    AI["ai/<br/>context + assistant"]
+    REP["reports/<br/>PDF · Excel"]
+  end
+  subgraph Sources
+    DEMO["Demo generator<br/>(seeded, offline)"]
+    SEC["SEC EDGAR<br/>companyfacts / submissions"]
+    TI["Tiingo EOD prices"]
+    LLM["Claude API (optional)"]
+  end
+  DB[("PostgreSQL / SQLite<br/>portfolios · API cache")]
+
+  UI --> RW --> R --> A --> F
+  A --> D
+  R --> AI --> A
+  R --> REP --> A
+  D --> DEMO
+  D --> SEC
+  D --> TI
+  D <--> DB
+  R <--> DB
+  AI --> LLM
+```
+
+**Design choices**
+
+- **All financial logic lives in pure Python functions** under `backend/app/finance/`. They take plain numbers or pandas objects and return dictionaries, with no I/O, which is what makes them unit-testable against textbook examples. The API, the AI assistant and both report generators call the *same* functions, so the screen, the PDF and the Excel file can never disagree.
+- **The frontend does no finance math.** It holds the assumptions and posts them to `/api/dcf`, `/api/wacc` and `/api/montecarlo`, with a 150–350 ms debounce and stale-response guard. Results render as they arrive; formula strings come back with the numbers.
+- **Demo and live data sit behind one interface** (`data/service.py`), and a portfolio or peer set cannot mix them: no fictional company is ever compared with a real one.
+- **Same-origin API.** The browser only calls `/api/*`, and Next.js forwards those requests to FastAPI. No CORS is needed in production and the backend URL stays server-side.
+
+```mermaid
+sequenceDiagram
+  participant U as User edits growth (DCF page)
+  participant FE as React (useLivePost)
+  participant BE as FastAPI /api/dcf
+  participant EN as finance.dcf
+  U->>FE: change input
+  FE->>FE: debounce 250 ms, drop stale responses
+  FE->>BE: POST assumptions + scenario shifts
+  BE->>EN: run_dcf · sensitivity (both methods) · scenarios
+  EN-->>BE: projections + formula strings
+  BE-->>FE: JSON
+  FE-->>U: outputs, tables, heatmaps, chart
+```
+
+---
+
+## Financial methodology
+
+Every formula below is implemented in `backend/app/finance/` and covered by tests in `backend/tests/`.
+
+### Ratios (`ratios.py`)
+
+| Metric | Definition |
+|---|---|
+| Gross / operating / net margin | Gross profit, EBIT or net income ÷ revenue |
+| ROE | Net income ÷ **average** shareholders' equity |
+| ROA | Net income ÷ average total assets |
+| ROIC | NOPAT ÷ average invested capital, where NOPAT = EBIT × (1 − effective tax) and invested capital = equity + total debt − cash |
+| Debt / equity | (Short-term + long-term debt) ÷ equity |
+| Current, quick ratio | Current assets ÷ current liabilities; (current assets − inventory) ÷ current liabilities |
+| Interest coverage | EBIT ÷ interest expense |
+| P/E, P/S, P/B | Market cap ÷ net income, revenue or book equity (latest fiscal year) |
+| EV / EBITDA | (Market cap + debt − cash) ÷ (EBIT + D&A) |
+| Growth | Year-over-year and CAGR = (end ÷ start)^(1/years) − 1 |
+
+Ratios with a zero or negative denominator are returned as `null` and shown as "—" or "NM". They are never coerced to zero.
+
+### WACC (`wacc.py`)
+
+- **Cost of equity (CAPM):** `kₑ = r_f + β × ERP (+ optional size premium)`
+- **β:** OLS regression of two years of daily returns on the benchmark, then the **Blume adjustment** `β_adj = 0.67 β_raw + 0.33`.
+- **Cost of debt:** latest interest expense ÷ average total debt, bounded to [3%, 12%]; after-tax `k_d (1 − t)`.
+- **Weights:** equity at market value; debt at book value as a market-value proxy.
+- **WACC** `= E/(D+E) · kₑ + D/(D+E) · k_d (1 − t)`. The calculator reproduces textbook examples exactly (see `test_dcf.py`).
+
+### DCF (`dcf.py`)
+
+For each projection year *t*:
+
+```
+Revenue_t   = Revenue_{t-1} × (1 + g_t)
+EBIT_t      = Revenue_t × margin_t
+NOPAT_t     = EBIT_t × (1 − tax)
+UFCF_t      = NOPAT_t + D&A_t − CapEx_t − ΔNWC_t        (ΔNWC = nwc% × ΔRevenue)
+PV_t        = UFCF_t / (1 + WACC)^(t − 0.5·mid_year)
+```
+
+- **Terminal value:** Gordon growth `TV = UFCF_N (1+g) / (WACC − g)` (requires `g < WACC`), or exit multiple `TV = EBITDA_N × multiple`. The implied exit multiple and implied perpetual growth are always shown as a cross-check.
+- **Bridge:** `EV = Σ PV(UFCF) + PV(TV)`, then `Equity = EV − net debt`, then `Value per share = Equity / diluted shares`.
+- **Default assumptions are derived from the company's statements, not typed in.** Growth starts at the 3-year average and fades linearly toward ≤6%. The margin is the 3-year average, with loss-makers converging toward 10%. D&A and capex use their 3-year average share of revenue. ΔNWC uses the median historical ratio of working-capital investment to revenue change. Tax is the 3-year effective rate, bounded to [10%, 30%]. The exit multiple is the current EV/EBITDA, bounded to [6x, 30x]. The rationale for each appears in the UI.
+- **Sensitivity:** 5 × 5 grids of WACC ± 100 bp against terminal growth ± 100 bp, and against exit multiple ± 2 turns.
+- **Scenarios:** bear, base and bull apply additive shifts to growth, margin, WACC, g and multiple. The probability-weighted value is `Σ pᵢ × Vᵢ` with Σp = 1 enforced.
+- **Validation:** inputs such as g ≥ WACC, negative share counts or mismatched array lengths are rejected with HTTP 422 and a readable message.
+
+### Comparable companies (`comps.py`)
+
+The peer median and mean are computed for each multiple **after excluding negative and >100x values**. Implied prices are:
+
+- `EV-based:   (peer multiple × target metric − net debt) / shares`
+- `Equity-based: peer multiple × target metric / shares`
+
+The blended value is the median of the five median-multiple implied prices.
+
+### Portfolio analytics (`timeseries.py`, `portfolio.py`)
+
+- **Splits:** each purchase is entered at the trade-date share count. A cumulative split factor converts it to today's shares; for example, HLXS's 150 shares become 600.
+- **Dividends:** cash dividends accumulate as cash (no reinvestment) and are included in total return.
+- **Time-weighted return:** daily portfolio returns neutralize purchase cash flows, so adding capital is not counted as performance.
+- **Benchmark alignment:** the series are aligned on the union calendar and short gaps (≤5 sessions) are forward-filled. A position's return before its first purchase is excluded. Each gap and adjustment is reported in the data-quality panel.
+- **Risk:**
+  - Volatility = σ_daily √252.
+  - Sharpe = mean excess return ÷ σ × √252.
+  - Sortino uses downside deviation.
+  - β and Jensen's α come from OLS of portfolio excess returns on benchmark excess returns, with α annualized × 252.
+  - Tracking error = σ(r_p − r_b) √252, and information ratio = active return ÷ TE.
+  - Max drawdown = min(V/peak − 1).
+  - Contribution = position P&L ÷ total cost basis.
+
+### Monte Carlo (`montecarlo.py`)
+
+- **Inputs:** a daily mean vector μ and covariance Σ estimated from the lookback window.
+- **Path generation:** paths are drawn by Cholesky factorization (`r = μ + L z`), with *z* drawn from N(0,1), a scaled Student-t with ν=5 (unit variance, fat tails), or whole historical days resampled to preserve cross-asset structure.
+- **Simulation:** 10,000 paths with daily rebalancing to constant weights.
+- **Risk outputs:** `VaR_α = V₀ − quantile_{1−α}(V_T)` and `CVaR_α = V₀ − E[V_T | V_T ≤ quantile]`, alongside the probability of loss and percentile bands for the fan chart.
+- **Limitations** are listed on screen (stationarity, i.i.d. days, constant correlations, no costs).
+
+---
+
+## Data sources and labelling
+
+| Mode | Fundamentals | Prices | Benchmark | Label in the UI |
+|---|---|---|---|---|
+| **Demo** (default) | Seeded three-statement generator (`data/demo.py`) | Seeded factor model: market + sector + Student-t idiosyncratic shocks | *Demo Composite 500* | Amber **DEMO DATA** badge with "as of 2026-12-18" |
+| **Live** | **SEC EDGAR** XBRL *companyfacts* (10-K, fiscal-year facts, latest filing wins) | **Tiingo** end-of-day history (adjusted for splits, dividends listed), with the latest **Tiingo IEX** intraday quote laid over the last bar | SPY as an S&P 500 proxy, with SPDR sector ETFs | **LIVE** badge, filing accession numbers, XBRL tags used, retrieval timestamp; header shows market open/closed and the time of the last quote refresh |
+
+About the demo universe:
+
+- The 13 demo companies are **fictional**, and their tickers were checked against the SEC ticker list so none collides with a real listed company.
+- Their statements balance (assets = liabilities + equity) and the cash-flow statement reconciles to the balance sheet.
+- The data is fully deterministic, so screenshots and tests are reproducible.
+
+Live mode only uses **legitimate, documented, free** access:
+
+- **SEC EDGAR** needs a descriptive `User-Agent` and allows 10 requests per second. CapitalLens self-limits to 8 per second with a token bucket.
+- **Tiingo**'s free tier allows roughly 50 requests per hour and 1,000 per day. CapitalLens stays inside that:
+  - Intraday quotes for every ticker on screen come from **one batched request**, at most every `LIVE_QUOTE_TTL_SECONDS` (default 120 s), and only while the US market is open (09:30 to 16:00 ET, Mon to Fri; exchange holidays are not modelled). Outside those hours the last quote stays on screen and no requests are made.
+  - End-of-day history is downloaded at most every `LIVE_HISTORY_TTL_SECONDS` (default 12 hours) per ticker.
+- All HTTP responses are cached in the database (`api_cache`) and retried with exponential backoff on 429 and 5xx responses. If a provider is down or rate-limited, the last good copy is served instead of an error.
+- In the browser, dashboard, research and chart data refresh themselves on the same interval while the market is open and the tab is visible. The numbers change in place, without loading states.
+
+### Turning live mode on
+
+1. Get a free API key at [tiingo.com](https://www.tiingo.com/) (sign up, then *Account → API → Token*).
+2. Copy `backend/.env.example` to `backend/.env` and set:
+   ```
+   LIVE_DATA_ENABLED=true
+   SEC_USER_AGENT=Your Name your@email.com
+   TIINGO_API_KEY=<your token>
+   ```
+   The SEC rejects requests whose `User-Agent` has no contact email.
+3. Restart the backend (`docker compose up -d --build backend`, or restart uvicorn).
+
+The dashboard then switches to real companies (`LIVE_UNIVERSE`, default AAPL, MSFT, NVDA, AMZN, GOOGL, META, AVGO, JNJ, CVX, WMT, COST, CAT), index ETFs and sector ETFs. Any US-listed ticker can be searched. The fictional demo companies and example portfolio stay available and keep their demo labels.
+
+To test live mode without keys or network access, `backend/tests/fake_upstream.py` serves the same endpoints with synthetic data (instructions are in the file).
+- No scraping, and no bot-check circumvention.
+
+---
+
+## AI research assistant: grounding design
+
+1. **Retrieve.** `ai/context.py` builds a numbered source list for the request: `[S1]` profile, `[S2–S4]` statements, `[S5]` ratios, `[S6]` market data, `[S7]` DCF model output, `[S8]` comps. Each source carries its provider, kind (demo, live or model), reporting period and retrieval time.
+2. **Generate.**
+   - **With `ANTHROPIC_API_KEY` set:** Claude (`claude-opus-5-5` by default) receives *only* that context. The system prompt requires a citation on every figure, separate *Facts / Analysis / Assumptions* sections, model outputs labelled as estimates, no invented numbers and no recommendations. Refusals are detected, and server-side fallbacks are enabled.
+   - **Without a key:** a deterministic rule-based analyst writes the same sections from templates and computed signals, so it cannot invent figures. Its risk screens are explicit thresholds, such as D/E > 1.5x, coverage < 5x, three-year margin compression > 2 pp, or a price more than 20% above the base-case DCF value.
+3. **Verify.** Every number in the answer is matched (±1.5%, at ×1, ×100 or ÷1000 scaling) against the retrieved data. Unmatched numbers are listed in the UI as *"may be derived calculations, verify before use."*
+
+---
+
+## Testing
+
+```bash
+cd backend && pytest          # 69 tests
+```
+
+```bash
+cd frontend && npm test       # 19 tests (Vitest + Testing Library)
+```
+
+```bash
+cd frontend && npm run lint && npx tsc --noEmit && npm run build
+```
+
+**Backend (pytest):**
+
+- **Formulas against known answers:** CAPM/WACC textbook cases, Gordon growth by hand, mid-year discount factors, CAGR, ROE on average equity, and implied comps prices.
+- **Edge cases:** g ≥ WACC is rejected, zero denominators return `null`, split adjustment keeps the price path continuous while share counts scale, dividends are received on the correct share count, purchases before listing are rejected, and only short gaps after listing are forward-filled.
+- **Statistics:** regression β recovers a known β; a portfolio identical to its benchmark has β = 1 and α = 0; TWR ignores purchase cash flows; max drawdown on a constructed path; Monte Carlo moments match the analytic normal case; CVaR ≥ VaR and 99% VaR ≥ 95% VaR.
+- **Data integrity:** every demo balance sheet balances and the cash flow ties out; demo data is deterministic and flagged as demo; QNTV has no pre-IPO history; SEC fact selection prefers the latest filing and full fiscal years.
+- **AI:** each section is cited, and the grounding check flags a planted fabricated number.
+- **API:** every endpoint works end to end, including error codes.
+- **Excel parity:** the generated workbook is recalculated by a formula engine and must match the Python DCF.
+
+**Frontend (Vitest):** formatters (accounting negatives, NM handling, axis ticks); percentage inputs convert correctly and never emit `NaN`; segmented controls and formula disclosures; Markdown rendering that turns `[S#]` into citation buttons and never injects raw HTML; localStorage state syncing across components; live recalculation debounced into one request that carries the latest assumptions.
+
+---
+
+## Configuration
+
+All configuration comes from environment variables; see [`backend/.env.example`](backend/.env.example). **Keys are never stored in code or sent to the browser.**
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DATABASE_URL` | `sqlite:///./capitallens.db` | e.g. `postgresql+psycopg://user:pass@host:5432/capitallens` |
+| `LIVE_DATA_ENABLED` | `false` | Enable SEC EDGAR and Tiingo |
+| `SEC_USER_AGENT` | – | Required by the SEC for live mode: `"Your Name your@email"` |
+| `TIINGO_API_KEY` | – | Free key from tiingo.com (live prices) |
+| `LIVE_QUOTE_TTL_SECONDS` | `120` | How often intraday quotes refresh while the market is open (keep ≥ 120 on Tiingo's free tier) |
+| `LIVE_HISTORY_TTL_SECONDS` | `43200` | How often end-of-day history is re-downloaded |
+| `LIVE_UNIVERSE` | 12 large caps | Comma-separated tickers shown on the dashboard in live mode |
+| `ANTHROPIC_API_KEY` | – | Enables LLM answers in the assistant. Create a key in the Claude Console |
+| `LLM_MODEL` / `LLM_EFFORT` | `claude-opus-5-5` / `medium` | Model and effort for the assistant |
+| `RISK_FREE_RATE` / `EQUITY_RISK_PREMIUM` | `0.042` / `0.055` | CAPM defaults |
+| `CACHE_TTL_SECONDS` | `21600` | API response cache lifetime |
+| `CORS_ORIGINS` | `http://localhost:3000` | Only needed if the frontend calls the API cross-origin |
+
+The frontend has one setting, `API_URL` (default `http://localhost:8000`), which is the backend target for the `/api` proxy and is resolved at build time.
+
+---
+
+## Deployment
+
+- **Single host:** `docker compose up -d --build`. Put a TLS-terminating reverse proxy (Caddy, Nginx) in front of port 3000. Set `POSTGRES_PASSWORD` in the environment and secrets in `backend/.env`.
+- **Managed platforms:**
+  - Deploy `backend/` as a container (Render, Fly.io, Cloud Run, ECS) with a managed PostgreSQL `DATABASE_URL`.
+  - Deploy `frontend/` as a container, or to any Node host, with `API_URL` set at build time to the backend's internal URL.
+- **Images:**
+  - **Backend:** Python 3.13-slim, non-root user, health check on `/api/health`, matplotlib font cache warmed at build.
+  - **Frontend:** Next.js `standalone` output on node:22-alpine, non-root user.
+
+---
+
+## Project structure
+
+```
+capitallens/
+├── backend/
+│   ├── app/
+│   │   ├── main.py              # FastAPI routes, error mapping, seeding
+│   │   ├── config.py            # env-based settings
+│   │   ├── db.py                # SQLAlchemy models: portfolios, API cache
+│   │   ├── analysis.py          # orchestration: research, DCF defaults, comps, portfolio, MC
+│   │   ├── data/                # demo generator, SEC/Tiingo clients, rate limiter, routing service
+│   │   ├── finance/             # ratios, wacc, dcf, comps, timeseries, portfolio, montecarlo
+│   │   ├── ai/                  # retrieval context + assistant (LLM and rule-based) + grounding
+│   │   └── reports/             # report data builder, PDF, Excel (live formulas)
+│   ├── tests/                   # pytest suite
+│   └── Dockerfile
+├── frontend/
+│   ├── src/app/                 # pages: dashboard, research, dcf, comps, portfolio, risk, assistant, reports
+│   ├── src/components/          # shell, UI kit, charts (candles, heatmap), markdown, ticker search
+│   ├── src/lib/                 # API client, hooks (live recalculation, storage), formatters
+│   ├── src/__tests__/           # Vitest suite
+│   └── Dockerfile
+├── docs/screenshots/
+└── docker-compose.yml
+```
+
+---
+
+## Roadmap
+
+**Done** (in the order it was built: engine and MVP first, then advanced features):
+
+1. Demo data generator with balanced statements and corporate actions, plus a demo/live data service.
+2. Finance engine (ratios, WACC, DCF, comps) with unit tests.
+3. Portfolio time-series engine (splits, dividends, TWR, alignment) and risk metrics.
+4. Monte Carlo VaR/CVaR.
+5. FastAPI layer, persistence, caching and rate limiting.
+6. AI assistant with retrieval, citations and a grounding check.
+7. PDF and Excel reports.
+8. Next.js UI for all eight modules, in light and dark modes and responsive.
+9. Docker, documentation and screenshots.
+
+**Next ideas:**
+
+- Quarterly (10-Q) statements and TTM multiples.
+- Reverse DCF (the growth implied by the current price).
+- Factor exposure (Fama-French) in portfolio analytics.
+- GARCH volatility in Monte Carlo.
+- User accounts.
+- Playwright end-to-end tests in CI.
+
+---
+
+## Limitations
+
+- **Demo data is synthetic.** It exists to demonstrate the methods and must not be read as information about any real company.
+- **Live fundamentals depend on XBRL tagging.** Companies tag inconsistently, so some lines may be missing (they show as "—"), and banks and insurers do not fit the industrial three-statement template.
+- **Live prices** use Tiingo's free tier: end-of-day history plus the IEX exchange's last sale during market hours, refreshed every 2 minutes. IEX trades are a small share of volume, so the intraday price can differ slightly from the consolidated tape, and the provisional bar is replaced by the official close once Tiingo publishes it. Index levels are proxied by ETFs.
+- **DCF:**
+  - Book debt approximates market debt.
+  - WACC is constant over time.
+  - Stock-based compensation is treated as a real cost (not added back).
+  - Leases, minorities and pensions are not modelled separately.
+- **Portfolio analytics** assumes no taxes, fees or cash interest, and dividends are held as cash rather than reinvested.
+- **Monte Carlo** assumes stationary returns and constant correlations. Correlations rise in crises, so tail risk is likely understated.
+- **The AI assistant** is limited to the retrieved data. Its grounding check catches unsupported numbers, not flawed reasoning. Always review its output.
+- **Not investment advice.** CapitalLens is a student portfolio project for learning and demonstration.

@@ -1,0 +1,313 @@
+"""CapitalLens API (FastAPI)."""
+from __future__ import annotations
+
+import datetime as dt
+import logging
+from contextlib import asynccontextmanager
+from typing import Literal
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from . import analysis
+from .ai import assistant
+from .config import get_settings
+from .data import demo, service
+from .data.live import DataUnavailable
+from .data.live import market_session as live_market_session
+from .data.service import clean
+from .db import PortfolioRecord, get_session, init_db, list_portfolios
+from .finance import dcf
+from .finance.wacc import WaccInputs, compute_wacc
+
+log = logging.getLogger("capitallens")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    init_db()
+    from .db import SessionLocal
+    with SessionLocal() as s:
+        if not list_portfolios(s):
+            s.add(PortfolioRecord(name="Example Growth & Income (demo)", benchmark=demo.DEMO_BENCHMARK,
+                                  holdings=analysis.example_holdings()))
+            s.commit()
+    yield
+
+
+app = FastAPI(title="CapitalLens API", version="1.0.0", lifespan=lifespan,
+              description="Financial analytics: research, DCF, comps, portfolio risk, Monte Carlo, AI research, reports.")
+app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origins.split(","), allow_methods=["*"], allow_headers=["*"])
+
+
+@app.exception_handler(DataUnavailable)
+async def _data_unavailable(_: Request, exc: DataUnavailable):
+    return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+
+@app.exception_handler(ValueError)
+async def _value_error(_: Request, exc: ValueError):
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
+# ------------------------------------------------------------------------- meta
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "time": dt.datetime.now(dt.UTC).isoformat()}
+
+
+@app.get("/api/meta")
+def meta():
+    s = get_settings()
+    return {
+        "demo_as_of": demo.DEMO_AS_OF.date().isoformat(),
+        "live_data_enabled": s.live_data_enabled,
+        "live_prices_available": service.live_prices(),
+        "sec_user_agent_set": "@" in s.sec_user_agent,
+        "quote_refresh_seconds": s.live_quote_ttl_seconds,
+        "market": live_market_session(),
+        "example_live_ticker": service.live_universe_tickers()[0] if service.live_prices() else None,
+        "llm_configured": bool(s.anthropic_api_key), "llm_model": s.llm_model if s.anthropic_api_key else None,
+        "risk_free_rate": s.risk_free_rate, "equity_risk_premium": s.equity_risk_premium,
+        "universe": service.universe(), "example_ticker": "NVTK",
+    }
+
+
+# ------------------------------------------------------------------------- market
+@app.get("/api/market/indices")
+def indices():
+    return clean(service.indices())
+
+
+@app.get("/api/market/sectors")
+def sectors():
+    return clean(service.sector_performance())
+
+
+@app.get("/api/market/overview")
+def overview(tickers: str | None = None):
+    items = [service.snapshot(t) for t in tickers.split(",")] if tickers else service.market_overview()
+    return clean(items)
+
+
+@app.get("/api/search")
+def search(q: str = ""):
+    return service.search(q)
+
+
+@app.get("/api/quote/{ticker}")
+def quote(ticker: str):
+    return clean(service.quote(ticker))
+
+
+@app.get("/api/prices/{ticker}")
+def prices(ticker: str, start: str | None = None):
+    return clean(service.ohlcv(ticker, start))
+
+
+# ------------------------------------------------------------------------- research
+@app.get("/api/company/{ticker}")
+def company(ticker: str):
+    r = analysis.research(ticker)
+    return clean(r)
+
+
+@app.get("/api/company/{ticker}/peers")
+def peers(ticker: str, peers: str | None = None):
+    lst = [p for p in peers.split(",") if p] if peers is not None else None
+    return clean(analysis.comps_for(ticker, lst))
+
+
+# ------------------------------------------------------------------------- valuation
+class WaccBody(BaseModel):
+    risk_free_rate: float = Field(ge=-0.01, le=0.2)
+    beta: float = Field(ge=-1, le=5)
+    equity_risk_premium: float = Field(ge=0, le=0.2)
+    pre_tax_cost_of_debt: float = Field(ge=0, le=0.3)
+    tax_rate: float = Field(ge=0, lt=1)
+    equity_value: float = Field(ge=0)
+    debt_value: float = Field(ge=0)
+    size_premium: float = Field(default=0, ge=-0.05, le=0.1)
+
+
+class ScenarioBody(BaseModel):
+    name: str
+    growth_shift: float = 0
+    margin_shift: float = 0
+    wacc_shift: float = 0
+    terminal_growth_shift: float = 0
+    exit_multiple_shift: float = 0
+    probability: float = Field(default=0, ge=0, le=1)
+
+
+class DCFBody(BaseModel):
+    base_revenue: float
+    revenue_growth: list[float]
+    ebit_margin: list[float]
+    tax_rate: float
+    da_pct: list[float]
+    capex_pct: list[float]
+    nwc_pct: float
+    wacc: float
+    terminal_growth: float
+    exit_multiple: float
+    net_debt: float
+    shares_outstanding: float
+    current_price: float | None = None
+    terminal_method: Literal["perpetuity", "exit_multiple"] = "perpetuity"
+    mid_year: bool = False
+    base_year: int = 2025
+    scenarios: list[ScenarioBody] | None = None
+
+
+@app.get("/api/dcf/{ticker}/defaults")
+def dcf_defaults(ticker: str):
+    return clean(analysis.dcf_defaults(ticker))
+
+
+@app.post("/api/wacc")
+def wacc(body: WaccBody):
+    return clean(compute_wacc(WaccInputs(**body.model_dump())))
+
+
+@app.post("/api/dcf")
+def run_dcf(body: DCFBody):
+    data = body.model_dump()
+    raw = data.pop("scenarios", None)
+    shifts = [dcf.ScenarioShift(**s) for s in raw] if raw else None
+    return clean(analysis.full_dcf(dcf.DCFAssumptions(**data), shifts))
+
+
+# ------------------------------------------------------------------------- portfolio
+class HoldingBody(BaseModel):
+    ticker: str = Field(min_length=1, max_length=10)
+    shares: float = Field(gt=0)
+    purchase_price: float = Field(gt=0)
+    purchase_date: dt.date
+
+
+class PortfolioBody(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    holdings: list[HoldingBody] = Field(min_length=1, max_length=50)
+
+
+def _holdings(body: list[HoldingBody]) -> list[dict]:
+    return [{**h.model_dump(), "ticker": h.ticker.upper(), "purchase_date": h.purchase_date.isoformat()} for h in body]
+
+
+def _record_out(r: PortfolioRecord) -> dict:
+    return {"id": r.id, "name": r.name, "benchmark": r.benchmark, "holdings": r.holdings,
+            "updated_at": r.updated_at.isoformat() if r.updated_at else None}
+
+
+@app.get("/api/portfolios")
+def portfolios(s: Session = Depends(get_session)):
+    return [_record_out(r) for r in list_portfolios(s)]
+
+
+@app.post("/api/portfolios", status_code=201)
+def create_portfolio(body: PortfolioBody, s: Session = Depends(get_session)):
+    hs = _holdings(body.holdings)
+    analysis.analyze_portfolio(hs)  # validate before saving
+    r = PortfolioRecord(name=body.name, benchmark=service.benchmark_for([h["ticker"] for h in hs]), holdings=hs)
+    s.add(r); s.commit()
+    return _record_out(r)
+
+
+@app.put("/api/portfolios/{pid}")
+def update_portfolio(pid: int, body: PortfolioBody, s: Session = Depends(get_session)):
+    r = s.get(PortfolioRecord, pid)
+    if not r:
+        raise HTTPException(404, "Portfolio not found")
+    hs = _holdings(body.holdings)
+    analysis.analyze_portfolio(hs)
+    r.name, r.holdings = body.name, hs
+    r.benchmark = service.benchmark_for([h["ticker"] for h in hs])
+    r.updated_at = dt.datetime.now(dt.UTC)
+    s.commit()
+    return _record_out(r)
+
+
+@app.delete("/api/portfolios/{pid}", status_code=204)
+def delete_portfolio(pid: int, s: Session = Depends(get_session)):
+    r = s.get(PortfolioRecord, pid)
+    if not r:
+        raise HTTPException(404, "Portfolio not found")
+    s.delete(r); s.commit()
+    return Response(status_code=204)
+
+
+@app.post("/api/portfolio/analyze")
+def analyze(body: PortfolioBody):
+    res, _ = analysis.analyze_portfolio(_holdings(body.holdings))
+    return clean(res)
+
+
+class MonteCarloBody(BaseModel):
+    holdings: list[HoldingBody] = Field(min_length=1, max_length=50)
+    horizon_days: int = Field(default=252, ge=1, le=2520)
+    n_sims: int = Field(default=10_000, ge=100, le=50_000)
+    method: Literal["normal", "student_t", "bootstrap"] = "normal"
+    lookback_years: float = Field(default=3, gt=0.25, le=10)
+    annual_return_override: float | None = Field(default=None, ge=-0.5, le=1)
+    annual_vol_override: float | None = Field(default=None, gt=0, le=2)
+    initial_value: float | None = Field(default=None, gt=0)
+    seed: int | None = 42
+
+
+@app.post("/api/montecarlo")
+def montecarlo(body: MonteCarloBody):
+    return clean(analysis.monte_carlo(_holdings(body.holdings), body.horizon_days, body.n_sims, body.method,
+                                      body.lookback_years, body.annual_return_override, body.annual_vol_override,
+                                      body.seed, body.initial_value))
+
+
+# ------------------------------------------------------------------------- AI
+class AssistantBody(BaseModel):
+    task: Literal["summary", "ratios", "trends", "valuation", "risks", "compare", "report", "question"]
+    tickers: list[str] = Field(min_length=1, max_length=4)
+    question: str | None = Field(default=None, max_length=2000)
+    use_llm: bool | None = None
+
+
+@app.post("/api/assistant")
+def ask(body: AssistantBody):
+    return assistant.run(body.task, [t.upper() for t in body.tickers], body.question, body.use_llm)
+
+
+# ------------------------------------------------------------------------- reports
+class ReportBody(BaseModel):
+    ticker: str
+    peers: list[str] | None = None
+    dcf: DCFBody | None = None
+    portfolio_id: int | None = None
+    format: Literal["pdf", "xlsx"] = "pdf"
+
+
+@app.post("/api/reports")
+def report(body: ReportBody, s: Session = Depends(get_session)):
+    from .reports.builder import build_report_data
+    from .reports.excel import render_excel
+    from .reports.pdf import render_pdf
+    holdings = None
+    if body.portfolio_id is not None:
+        r = s.get(PortfolioRecord, body.portfolio_id)
+        if not r:
+            raise HTTPException(404, "Portfolio not found")
+        holdings = r.holdings
+    a = None
+    if body.dcf:
+        d = body.dcf.model_dump(); d.pop("scenarios", None)
+        a = dcf.DCFAssumptions(**d)
+    data = build_report_data(body.ticker.upper(), body.peers, a, holdings)
+    stamp = dt.date.today().isoformat()
+    if body.format == "pdf":
+        return Response(render_pdf(data), media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="CapitalLens_{body.ticker.upper()}_{stamp}.pdf"'})
+    return Response(render_excel(data), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="CapitalLens_{body.ticker.upper()}_{stamp}.xlsx"'})
+
+

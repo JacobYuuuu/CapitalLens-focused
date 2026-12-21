@@ -1,0 +1,128 @@
+"""DCF and WACC formulas checked against hand-computed examples."""
+import pytest
+
+from app.finance import dcf
+from app.finance.dcf import DCFAssumptions, ScenarioShift
+from app.finance.wacc import WaccInputs, compute_wacc, cost_of_equity, regression_beta
+
+
+def base(**kw) -> DCFAssumptions:
+    a = dict(base_revenue=1000, revenue_growth=[0.10, 0.10], ebit_margin=[0.20, 0.20], tax_rate=0.25,
+             da_pct=[0.05, 0.05], capex_pct=[0.05, 0.05], nwc_pct=0.10, wacc=0.10, terminal_growth=0.02,
+             exit_multiple=10.0, net_debt=100, shares_outstanding=10, current_price=150.0)
+    a.update(kw)
+    return DCFAssumptions(**a)
+
+
+def test_capm_and_wacc_textbook_example():
+    # k_e = 4% + 1.2 x 5% = 10%; k_d after tax = 6% x 0.75 = 4.5%; WACC = 0.8 x 10% + 0.2 x 4.5% = 8.9%
+    assert cost_of_equity(0.04, 1.2, 0.05) == pytest.approx(0.10)
+    w = compute_wacc(WaccInputs(0.04, 1.2, 0.05, 0.06, 0.25, 800, 200))
+    assert w["cost_of_equity"] == pytest.approx(0.10)
+    assert w["after_tax_cost_of_debt"] == pytest.approx(0.045)
+    assert w["wacc"] == pytest.approx(0.089)
+
+
+def test_wacc_rejects_zero_capital():
+    with pytest.raises(ValueError):
+        compute_wacc(WaccInputs(0.04, 1, 0.05, 0.05, 0.2, 0, 0))
+
+
+def test_gordon_growth_terminal_value():
+    assert dcf.gordon_terminal_value(100, 0.10, 0.02) == pytest.approx(1275.0)
+    with pytest.raises(ValueError):
+        dcf.gordon_terminal_value(100, 0.05, 0.05)
+
+
+def test_two_year_dcf_matches_hand_calculation():
+    r = dcf.run_dcf(base())
+    p1, p2 = r["projections"]
+    # Year 1: revenue 1100, EBIT 220, NOPAT 165, D&A 55, CapEx 55, dNWC 10 -> UFCF 155
+    assert p1["revenue"] == pytest.approx(1100) and p1["ufcf"] == pytest.approx(155)
+    # Year 2: revenue 1210, NOPAT 181.5, D&A 60.5, CapEx 60.5, dNWC 11 -> UFCF 170.5
+    assert p2["ufcf"] == pytest.approx(170.5)
+    assert p1["pv_ufcf"] == pytest.approx(155 / 1.1)
+    assert p2["pv_ufcf"] == pytest.approx(170.5 / 1.21)
+    tv = 170.5 * 1.02 / 0.08
+    assert r["terminal_value"] == pytest.approx(tv)
+    ev = 155 / 1.1 + 170.5 / 1.21 + tv / 1.21
+    assert r["enterprise_value"] == pytest.approx(ev)
+    assert r["equity_value"] == pytest.approx(ev - 100)
+    assert r["value_per_share"] == pytest.approx((ev - 100) / 10)
+    assert r["upside"] == pytest.approx((ev - 100) / 10 / 150 - 1)
+
+
+def test_exit_multiple_method():
+    r = dcf.run_dcf(base(terminal_method="exit_multiple"))
+    ebitda_2 = 1210 * 0.20 + 1210 * 0.05
+    assert r["terminal_value"] == pytest.approx(ebitda_2 * 10)
+
+
+def test_mid_year_convention_discounts_half_period_earlier():
+    r = dcf.run_dcf(base(mid_year=True))
+    assert r["projections"][0]["discount_factor"] == pytest.approx(1 / 1.1 ** 0.5)
+    assert r["projections"][1]["discount_factor"] == pytest.approx(1 / 1.1 ** 1.5)
+    assert r["value_per_share"] > dcf.run_dcf(base())["value_per_share"]
+
+
+def test_cross_checks_are_mutually_consistent():
+    r = dcf.run_dcf(base())
+    # implied growth from the perpetuity TV must give back the assumed terminal growth
+    assert dcf.implied_perpetual_growth(r["cross_check"]["perpetuity_tv"], r["projections"][-1]["ufcf"], 0.10) == pytest.approx(0.02)
+    assert r["cross_check"]["implied_exit_multiple"] == pytest.approx(r["cross_check"]["perpetuity_tv"] / 302.5)
+
+
+@pytest.mark.parametrize("bad", [dict(terminal_growth=0.10), dict(revenue_growth=[0.1]), dict(shares_outstanding=0),
+                                 dict(tax_rate=1.2), dict(base_revenue=-5)])
+def test_invalid_assumptions_are_rejected(bad):
+    with pytest.raises(ValueError):
+        dcf.run_dcf(base(**bad))
+
+
+def test_sensitivity_centre_equals_base_and_is_monotonic_in_wacc():
+    a = base()
+    s = dcf.sensitivity(a)
+    assert s["values"][2][2] == pytest.approx(dcf.run_dcf(a)["value_per_share"])
+    col = [row[2] for row in s["values"]]
+    assert all(x > y for x, y in zip(col, col[1:]))           # higher WACC -> lower value
+    assert all(x < y for x, y in zip(s["values"][2], s["values"][2][1:]))  # higher g -> higher value
+
+
+def test_sensitivity_marks_invalid_cells():
+    s = dcf.sensitivity(base(wacc=0.03, terminal_growth=0.02))
+    assert any(v is None for row in s["values"] for v in row)
+
+
+def test_scenarios_probability_weighting():
+    a = base()
+    shifts = [ScenarioShift("Bear", -0.05, -0.02, 0.01, 0, 0, 0.25), ScenarioShift("Base", probability=0.5),
+              ScenarioShift("Bull", 0.05, 0.02, -0.01, 0, 0, 0.25)]
+    out = dcf.scenarios(a, shifts)
+    v = {s["name"]: s["value_per_share"] for s in out["scenarios"]}
+    assert v["Bear"] < v["Base"] < v["Bull"]
+    assert v["Base"] == pytest.approx(dcf.run_dcf(a)["value_per_share"])
+    assert out["probability_weighted_value"] == pytest.approx(0.25 * v["Bear"] + 0.5 * v["Base"] + 0.25 * v["Bull"])
+    out2 = dcf.scenarios(a, shifts[:2])
+    assert out2["probability_weighted_value"] is None and out2["note"]
+
+
+def test_regression_beta_recovers_known_beta():
+    import numpy as np
+    import pandas as pd
+    rng = np.random.default_rng(0)
+    m = pd.Series(rng.normal(0, 0.01, 2000))
+    asset = 1.5 * m + pd.Series(rng.normal(0, 0.002, 2000))
+    b = regression_beta(asset, m, blume_adjust=False)
+    assert b["raw_beta"] == pytest.approx(1.5, abs=0.02)
+    assert regression_beta(asset, m)["adjusted_beta"] == pytest.approx(0.67 * b["raw_beta"] + 0.33)
+
+
+def test_default_assumptions_are_derived_from_history():
+    from app.data import demo
+    fin = demo.financials("NVTK")
+    a, rationale = dcf.default_assumptions(fin, 200.0, fin["shares_outstanding"], 0.09)
+    assert a.base_revenue == fin["income_statement"]["revenue"][-1]
+    assert len(a.revenue_growth) == 5 and a.revenue_growth[-1] <= a.revenue_growth[0]
+    assert 0.10 <= a.tax_rate <= 0.30
+    assert set(rationale) >= {"revenue_growth", "ebit_margin", "tax_rate", "exit_multiple"}
+    dcf.run_dcf(a)  # defaults must always produce a valid model

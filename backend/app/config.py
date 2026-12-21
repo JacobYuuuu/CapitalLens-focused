@@ -1,0 +1,49 @@
+"""Application settings, loaded from environment variables (never hardcode secrets)."""
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # Persistence. SQLite by default for zero-setup local dev; docker-compose sets PostgreSQL.
+    database_url: str = "sqlite:///./capitallens.db"
+
+    # Live data (optional). Demo mode always works without any keys.
+    live_data_enabled: bool = False
+    sec_user_agent: str = "CapitalLens research app (set SEC_USER_AGENT to 'Name email')"
+    tiingo_api_key: str | None = None
+    tiingo_base_url: str = "https://api.tiingo.com"
+    sec_base_url: str = "https://data.sec.gov"
+    sec_www_url: str = "https://www.sec.gov"
+    # Intraday quotes (Tiingo IEX) are refreshed at most this often, in one batched request for
+    # every tracked ticker, and only while the US market is open. Tiingo's free tier allows about
+    # 50 requests/hour and 1,000/day, so keep this at 120 seconds or more.
+    live_quote_ttl_seconds: int = 120
+    # End-of-day history is re-downloaded at most this often; the latest intraday quote is laid
+    # over the last bar between downloads.
+    live_history_ttl_seconds: int = 12 * 3600
+    # Companies shown on the dashboard in live mode (comma-separated). Banks and insurers are left
+    # out because they do not report operating income in XBRL.
+    # Development/testing only: treat the US market as open so quote refresh can be exercised
+    # on a weekend or at night (pair with a fake upstream, see tests/fake_upstream.py).
+    live_force_market_open: bool = False
+    live_universe: str = "AAPL,MSFT,NVDA,AMZN,GOOGL,META,AVGO,JNJ,CVX,WMT,COST,CAT"
+
+    # AI assistant (optional). Without a key the deterministic, rule-based analyst is used.
+    anthropic_api_key: str | None = None
+    llm_model: str = "claude-opus-5-5"
+    llm_effort: str = "medium"
+
+    # Market assumptions used as defaults in valuation tools.
+    risk_free_rate: float = 0.042
+    equity_risk_premium: float = 0.055
+
+    cache_ttl_seconds: int = 6 * 3600
+    cors_origins: str = "http://localhost:3000"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

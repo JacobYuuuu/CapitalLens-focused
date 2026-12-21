@@ -1,0 +1,66 @@
+/** Thin typed client for the CapitalLens FastAPI backend (proxied at /api by Next). */
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      ...init,
+      headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+    });
+  } catch {
+    throw new ApiError(0, "Cannot reach the CapitalLens API. Is the backend running on port 8000?");
+  }
+  if (!res.ok) {
+    let detail = `Request failed (${res.status})`;
+    try {
+      const body = await res.json();
+      if (typeof body.detail === "string") detail = body.detail;
+      else if (Array.isArray(body.detail)) detail = body.detail.map((d: { msg: string; loc?: string[] }) => `${d.loc?.slice(1).join(".")}: ${d.msg}`).join("; ");
+    } catch {}
+    throw new ApiError(res.status, detail);
+  }
+  if (res.status === 204) return undefined as T;
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>(path),
+  post: <T>(path: string, body: unknown) => request<T>(path, { method: "POST", body: JSON.stringify(body) }),
+  put: <T>(path: string, body: unknown) => request<T>(path, { method: "PUT", body: JSON.stringify(body) }),
+  del: (path: string) => request<void>(path, { method: "DELETE" }),
+  async download(path: string, body: unknown, fallbackName: string) {
+    const res = await fetch(`/api${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (!res.ok) {
+      let detail = `Export failed (${res.status})`;
+      try { detail = (await res.json()).detail ?? detail; } catch {}
+      throw new ApiError(res.status, detail);
+    }
+    const blob = await res.blob();
+    const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? fallbackName;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = name; a.click();
+    URL.revokeObjectURL(url);
+  },
+};
+
+// ------------------------------------------------------------------ shared types
+export type Num = number | null;
+export interface Source { name: string; kind: "demo" | "live" | "model"; retrieved_at?: string; quote_time?: string; url?: string; note?: string; filings?: { accession: string; form: string; filed: string }[]; tags_used?: Record<string, string>; derived?: string[] }
+export interface MarketSession { open: boolean; now_et: string; timezone: string; session: string }
+export interface Meta { demo_as_of: string; live_data_enabled: boolean; live_prices_available: boolean; sec_user_agent_set: boolean; quote_refresh_seconds: number; market: MarketSession; example_live_ticker: string | null; llm_configured: boolean; llm_model: string | null; risk_free_rate: number; equity_risk_premium: number; universe: { ticker: string; name: string; sector: string; industry: string; is_demo: boolean }[]; example_ticker: string }
+export interface Quote { ticker: string; price: number; previous_close: number; change: number; change_pct: number; as_of: string; high_52w: number; low_52w: number; avg_volume_3m: number; return_1m: Num; return_1y: Num; return_ytd: Num; is_demo: boolean; source: Source; quote_time?: string | null; name?: string; sparkline?: number[] }
+export interface Bar { date: string; open: number; high: number; low: number; close: number; volume: number; sma50: Num; sma200: Num }
+export interface Financials { ticker: string; units: string; fiscal_years: number[]; period_ends: string[]; income_statement: Record<string, Num[]>; balance_sheet: Record<string, Num[]>; cash_flow: Record<string, Num[]>; shares_outstanding: number; source: Source; is_demo: boolean }
+export interface Profile { ticker: string; name: string; sector: string; industry: string; description: string; exchange: string; default_peers: string[]; is_demo: boolean; ipo_date?: string | null }
+export interface Valuation { price: number; market_cap: number; enterprise_value: number; total_debt: number; cash: number; pe: Num; ev_ebitda: Num; ev_revenue: Num; ps: Num; pb: Num; fcf_yield: Num; earnings_yield: Num; ebitda: number }
+export type Ratios = Record<string, Num[]> & { cagr: Record<string, Num> };
+export interface Research { profile: Profile; quote: Quote; financials: Financials; ratios: Ratios; valuation: Valuation }
+export interface Snapshot { ticker: string; name: string; sector: string; price: number; change_pct: number; return_ytd: Num; market_cap: number; enterprise_value: number; pe: Num; ev_ebitda: Num; ps: Num; pb: Num; revenue_growth: Num; operating_margin: Num; is_demo: boolean }
+export interface Holding { ticker: string; shares: number; purchase_price: number; purchase_date: string }
+export interface SavedPortfolio { id: number; name: string; benchmark: string; holdings: Holding[]; updated_at: string | null }

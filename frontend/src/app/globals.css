@@ -1,0 +1,215 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * CapitalLens design tokens.
+ * Dark (default): charcoal canvas, navy-tinted panels, emerald for gains, muted red for losses.
+ * Light: each value selected for a white surface, not an automatic inversion.
+ */
+:root {
+  color-scheme: light;
+  --bg: #f3f5f8;
+  --panel: #ffffff;
+  --panel-2: #f5f7fa;
+  --panel-3: #eceff4;
+  --border: #e1e5eb;
+  --border-strong: #cdd3dc;
+  --fg: #0e1622;
+  --fg-2: #2b3546;
+  --muted: #5f6b7d;
+  --faint: #8a94a5;
+  --accent: #047857;
+  --accent-2: #059669;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(5, 150, 105, 0.09);
+  --pos: #047857;
+  --neg: #b4232b;
+  --pos-soft: rgba(4, 120, 87, 0.09);
+  --neg-soft: rgba(180, 35, 43, 0.08);
+  --warn: #9a5b00;
+  --warn-bg: #fdf3e1;
+  --warn-fg: #8a4b00;
+  --grid: #edf0f4;
+  --nav: #0d1522;
+  --nav-2: #131d2d;
+  --nav-fg: #a3afc2;
+  --nav-border: #1c2738;
+  --ring: rgba(5, 150, 105, 0.35);
+  --row-hover: #f2f5f9;
+  /* categorical series - validated order (emerald, blue, orange, violet, yellow, magenta) */
+  --s1: #059669; --s2: #257de0; --s3: #f47230; --s4: #6a4ce2; --s5: #f2a600; --s6: #ee7fac;
+  /* diverging (blue <-> red, gray midpoint) for correlation / sensitivity */
+  --div-neg: #c0262d; --div-mid: #f1f2f4; --div-pos: #1b64be;
+  --up: #059669; --down: #c9373e;
+  --shadow-pop: 0 8px 24px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.dark {
+  color-scheme: dark;
+  --bg: #0a0d13;
+  --panel: #0f141d;
+  --panel-2: #131a25;
+  --panel-3: #18202d;
+  --border: #1b2330;
+  --border-strong: #273142;
+  --fg: #e4e8ee;
+  --fg-2: #c3cad5;
+  --muted: #8691a3;
+  --faint: #5d6778;
+  --accent: #10b981;
+  --accent-2: #34d399;
+  --accent-fg: #03140d;
+  --accent-soft: rgba(16, 185, 129, 0.12);
+  --pos: #2fbf8a;
+  --neg: #e0645f;
+  --pos-soft: rgba(47, 191, 138, 0.12);
+  --neg-soft: rgba(224, 100, 95, 0.12);
+  --warn: #e0a43a;
+  --warn-bg: rgba(224, 164, 58, 0.12);
+  --warn-fg: #e3b25c;
+  --grid: #161d28;
+  --nav: #080b11;
+  --nav-2: #10161f;
+  --nav-fg: #8f9aac;
+  --nav-border: #161d29;
+  --ring: rgba(16, 185, 129, 0.4);
+  --row-hover: #141b26;
+  --s1: #10b981; --s2: #338ced; --s3: #e76624; --s4: #9887ef; --s5: #d28e05; --s6: #e24d8b;
+  --div-neg: #d9534f; --div-mid: #1e2530; --div-pos: #338ced;
+  --up: #22b07d; --down: #d6544f;
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.02) inset;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-panel-3: var(--panel-3);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-pos: var(--pos);
+  --color-neg: var(--neg);
+  --color-pos-soft: var(--pos-soft);
+  --color-neg-soft: var(--neg-soft);
+  --color-nav: var(--nav);
+  --color-nav-2: var(--nav-2);
+  --color-nav-fg: var(--nav-fg);
+  --color-nav-border: var(--nav-border);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-fg: var(--warn-fg);
+  --color-row-hover: var(--row-hover);
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-jetbrains);
+  --shadow-pop: var(--shadow-pop);
+}
+
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  font-feature-settings: "cv11" 1, "ss01" 1;
+}
+
+/* Financial figures: JetBrains Mono with tabular digits. */
+.num, .tbl td.r, .tbl td.text-right {
+  font-family: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+  letter-spacing: -0.01em;
+}
+
+::selection { background: var(--accent-soft); }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+
+/* Thin scrollbars that recede into the surface. */
+* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+
+@layer components {
+/* Data tables */
+.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+.tbl thead th {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 10.5px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em;
+  padding: 7px 10px; white-space: nowrap; text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+.tbl tbody td { padding: 5px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+.tbl tbody tr:last-child td { border-bottom: 0; }
+.tbl tbody tr { transition: background-color 120ms ease; }
+.tbl tbody tr:hover { background: var(--row-hover); }
+.tbl .r, .tbl th.text-right { text-align: right; }
+.tbl tr.sub td { font-weight: 600; color: var(--fg); }
+.tbl tr.sep td { border-top: 1px solid var(--border-strong); }
+.tbl tr.hl { background: var(--accent-soft); }
+.tbl tr.hl:hover { background: color-mix(in oklab, var(--accent-soft), var(--row-hover)); }
+.tbl tr.group td { background: var(--panel-2); color: var(--muted); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; padding-top: 4px; padding-bottom: 4px; }
+.tbl.dense tbody td { padding-top: 3px; padding-bottom: 3px; }
+
+}
+
+/* Recharts in both themes */
+.recharts-cartesian-axis-tick-value { fill: var(--muted); font-size: 10.5px; font-family: var(--font-jetbrains), ui-monospace, monospace; }
+.recharts-legend-item-text { color: var(--fg-2) !important; font-size: 11.5px; }
+.recharts-surface:focus, .recharts-wrapper:focus, .recharts-sector:focus { outline: none; }
+
+input[type="range"] { accent-color: var(--accent); }
+input[type="checkbox"] { accent-color: var(--accent); }
+/* Number fields: no spinner chrome (arrow keys and typing still work). */
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+
+.skeleton { background: linear-gradient(90deg, var(--panel-2), var(--panel-3), var(--panel-2)); background-size: 200% 100%; animation: sk 1.4s ease infinite; }
+@keyframes sk { 0% { background-position: 200% 0 } 100% { background-position: -200% 0 } }
+
+/* Page entrance: short and subtle. */
+.fade-in { animation: fadein 180ms ease-out both; }
+@keyframes fadein { from { opacity: 0; transform: translateY(2px) } to { opacity: 1; transform: none } }
+
+/* Index ticker tape */
+.tape { mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
+.tape-track { animation: tape 70s linear infinite; }
+.tape:hover .tape-track { animation-play-state: paused; }
+@keyframes tape { from { transform: translateX(0) } to { transform: translateX(-50%) } }
+@media (prefers-reduced-motion: reduce) {
+  .tape-track { animation: none; }
+  .fade-in { animation: none; }
+}
+
+/* Markdown (AI assistant) */
+.md { font-size: 13px; color: var(--fg-2); }
+.md h2 { font-size: 14px; font-weight: 600; color: var(--fg); margin: 1.1rem 0 .4rem; padding-bottom: .25rem; border-bottom: 1px solid var(--border); }
+.md h2:first-child { margin-top: 0; }
+.md h3 { font-size: 13px; font-weight: 600; margin: .9rem 0 .3rem; color: var(--fg); }
+.md p { margin: .35rem 0; line-height: 1.6; }
+.md ul { list-style: disc; padding-left: 1.1rem; margin: .3rem 0; }
+.md li { margin: .2rem 0; line-height: 1.55; }
+.md li::marker { color: var(--faint); }
+.md strong { color: var(--fg); font-weight: 600; }
+.md table { border-collapse: collapse; margin: .5rem 0; font-size: 12px; }
+.md th, .md td { border-bottom: 1px solid var(--border); padding: .3rem .6rem; text-align: left; }
+.md th { color: var(--muted); font-weight: 500; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; }
+.md td { font-family: var(--font-jetbrains), ui-monospace, monospace; font-size: 11.5px; }
+.md td:first-child { font-family: inherit; font-size: 12px; }
+.md blockquote { border-left: 2px solid var(--warn); background: var(--warn-bg); color: var(--warn-fg); padding: .45rem .75rem; margin: .5rem 0; border-radius: 2px; }
+.md code { font-family: var(--font-jetbrains), monospace; font-size: .85em; }
+.md .cite { color: var(--accent); font-weight: 600; font-size: .72em; vertical-align: super; font-family: var(--font-jetbrains), monospace; }
+
+/* Live market indicator: a slow pulse, off when the user prefers reduced motion. */
+@keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.live-dot { animation: live-pulse 2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
