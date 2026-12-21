@@ -35,6 +35,11 @@ async def lifespan(_: FastAPI):
             s.add(PortfolioRecord(name="Example Growth & Income (demo)", benchmark=demo.DEMO_BENCHMARK,
                                   holdings=analysis.example_holdings()))
             s.commit()
+        from . import theses
+        try:
+            theses.seed_example(s)
+        except Exception:  # the example is a convenience; never block startup on it
+            logging.getLogger("capitallens").exception("Could not create the example thesis")
     yield
 
 
@@ -521,3 +526,107 @@ def earnings_calendar():
 def earnings(ticker: str):
     from . import earnings_center
     return clean(earnings_center.analyze(ticker))
+
+
+# ---------------------------------------------------------------------------- investment theses
+class ThesisCreate(BaseModel):
+    ticker: str = Field(min_length=1, max_length=12)
+    title: str = Field(default="", max_length=200)
+    content: dict | None = None
+
+
+class ThesisSave(BaseModel):
+    title: str = Field(default="", max_length=200)
+    content: dict
+    note: str = Field(default="", max_length=300)
+
+
+class ThesisImport(BaseModel):
+    ticker: str = Field(min_length=1, max_length=12)
+    kind: Literal["dcf", "comps"]
+    model: DCFBody | None = None
+    peers: list[str] | None = Field(default=None, max_length=12)
+
+
+def _thesis(s: Session, tid: int):
+    from .db import ThesisRecord
+    rec = s.get(ThesisRecord, tid)
+    if rec is None:
+        raise HTTPException(404, "Thesis not found")
+    return rec
+
+
+@app.get("/api/theses")
+def list_theses(ticker: str | None = None, s: Session = Depends(get_session)):
+    from . import theses
+    return theses.list_all(s, ticker)
+
+
+@app.post("/api/theses", status_code=201)
+def create_thesis(body: ThesisCreate, s: Session = Depends(get_session)):
+    from . import theses
+    try:
+        rec = theses.create(s, body.ticker, body.title, body.content)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return clean(theses.detail(s, rec))
+
+
+@app.get("/api/theses/{tid}")
+def get_thesis(tid: int, s: Session = Depends(get_session)):
+    from . import theses
+    return clean(theses.detail(s, _thesis(s, tid)))
+
+
+@app.put("/api/theses/{tid}")
+def save_thesis(tid: int, body: ThesisSave, s: Session = Depends(get_session)):
+    from . import theses
+    try:
+        rec, changed = theses.save(s, _thesis(s, tid), body.title, body.content, body.note)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return clean({**theses.detail(s, rec), "changed": changed})
+
+
+@app.delete("/api/theses/{tid}", status_code=204)
+def delete_thesis(tid: int, s: Session = Depends(get_session)):
+    from . import theses
+    theses.delete(s, _thesis(s, tid))
+    return Response(status_code=204)
+
+
+@app.get("/api/theses/{tid}/revisions/{version}")
+def thesis_revision(tid: int, version: int, s: Session = Depends(get_session)):
+    from . import theses
+    _thesis(s, tid)
+    r = theses.revision(s, tid, version)
+    if r is None:
+        raise HTTPException(404, "Revision not found")
+    return clean({"version": r.version, "note": r.note, "created_at": r.created_at.isoformat(),
+                  "price_at_save": r.price_at_save, "content": r.content, "weighted": theses.weighted_target(r.content["scenarios"])})
+
+
+@app.get("/api/theses/{tid}/export.md")
+def export_thesis(tid: int, s: Session = Depends(get_session)):
+    from . import theses
+    rec = _thesis(s, tid)
+    md = theses.to_markdown(theses.detail(s, rec))
+    name = f"{rec.ticker}-thesis-v{rec.version}.md"
+    return Response(md, media_type="text/markdown; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@app.post("/api/thesis-tools/import")
+def thesis_import(body: ThesisImport):
+    from . import theses
+    try:
+        if body.kind == "dcf":
+            return clean(theses.import_dcf(body.ticker, body.model.model_dump() if body.model else None))
+        return clean(theses.import_comps(body.ticker, body.peers))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@app.get("/api/thesis-tools/summary/{ticker}")
+def thesis_financial_summary(ticker: str):
+    from . import theses
+    return theses.financial_summary(ticker)

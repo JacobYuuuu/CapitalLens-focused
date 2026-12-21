@@ -1,6 +1,6 @@
 "use client";
 import clsx from "clsx";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { axisProps, gridProps, LegendDot, textTick, TipCard, tooltipStyle, useMounted } from "@/components/charts/common";
 import { CompanyLogo } from "@/components/CompanyLogo";
@@ -93,6 +93,8 @@ export default function CompsPage() {
   const setPeers = (f: (p: string[] | null) => string[]) => setSel({ ticker, peers: f(peers) });
   const path = peers === null ? null : `/company/${ticker}/peers?peers=${peers.join(",")}`;
   const { data: out, error, loading } = useApi<CompsOut>(peers && peers.length ? path : null);
+  // Share the peer selection with the thesis builder (session-scoped, per ticker), as the DCF page does.
+  useEffect(() => { if (peers) sessionStorage.setItem(`cl.comps.${ticker}`, JSON.stringify(peers)); }, [peers, ticker]);
   const universe = useMemo(() => (meta?.universe ?? []).filter((u) => u.ticker !== ticker), [meta, ticker]);
   const toggle = (t: string) => setPeers((p) => (p ?? []).includes(t) ? (p ?? []).filter((x) => x !== t) : [...(p ?? []), t]);
 
