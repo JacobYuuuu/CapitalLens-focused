@@ -88,7 +88,7 @@ function Backtester({ defs }: { defs: BtDefaults }) {
               action={<button className="inline-flex items-center gap-1 text-[11px] text-muted hover:text-fg" onClick={() => setUniverseText(defs.universe.join(", "))}><RotateCcw size={11} />Default</button>}>
               <textarea aria-label="Tickers" rows={3} value={universeText} onChange={(e) => setUniverseText(e.target.value)} className={clsx(fieldCls, "num w-full py-1.5 text-[12px] leading-snug")} />
             </Field>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2">
               <Field label="Start"><input type="date" min={defs.data_start} value={req.start} onChange={(e) => set("start", e.target.value)} className={clsx(fieldCls, "num h-7 w-full px-1.5 text-[12px]")} /></Field>
               <Field label="End"><input type="date" value={req.end} onChange={(e) => set("end", e.target.value)} className={clsx(fieldCls, "num h-7 w-full px-1.5 text-[12px]")} /></Field>
               <Field label="Benchmark"><input value={req.benchmark} onChange={(e) => set("benchmark", e.target.value.toUpperCase())} className={clsx(fieldCls, "num h-7 w-full uppercase")} /></Field>

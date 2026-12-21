@@ -5,6 +5,7 @@ import { Bar, BarChart, CartesianGrid, ComposedChart, LabelList, Legend, Line, R
 import { axisProps, gridProps, LegendDot, SERIES, TipCard, useMounted } from "@/components/charts/common";
 import { Heatmap } from "@/components/charts/Heatmap";
 import { Badge, Card, DataTable, ErrorState, fieldCls, Loading, Notice, PageHeader, Segmented, type Column } from "@/components/ui";
+import { useWorkspace } from "@/components/Workspace";
 import type { SavedPortfolio } from "@/lib/api";
 import { num, pct, signedPct } from "@/lib/format";
 import { useApi, useLivePost, useLocalStorage } from "@/lib/hooks";
@@ -17,6 +18,8 @@ export default function OptimizerPage() {
   const { data: saved, error } = useApi<SavedPortfolio[]>("/portfolios");
   const [st, setSt] = useLocalStorage<OptSettings>("cl.opt", DEFAULTS);
   const set = <K extends keyof OptSettings>(k: K, v: OptSettings[K]) => setSt({ ...st, [k]: v });
+  const { meta } = useWorkspace();
+  const exampleTickers = (meta?.universe.filter((u) => !u.is_demo).length ? meta.universe.filter((u) => !u.is_demo) : meta?.universe ?? []).slice(0, 4).map((u) => u.ticker).join(", ") || "NVTK, HLXS, MRDV, CRVT";
   const pf = saved?.find((p) => p.id === st.portfolioId) ?? saved?.[0];
   const body = useMemo(() => {
     if (st.source === "saved" && !pf) return null;
@@ -44,7 +47,7 @@ export default function OptimizerPage() {
                 {saved?.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.holdings.length})</option>)}
               </select>
             ) : (
-              <textarea aria-label="Tickers" rows={3} placeholder="e.g. NVTK, HLXS, MRDV, CRVT" value={st.tickers} onChange={(e) => set("tickers", e.target.value)} className={clsx(fieldCls, "num w-full py-1.5 text-[12px]")} />
+              <textarea aria-label="Tickers" rows={3} placeholder={`e.g. ${exampleTickers}`} value={st.tickers} onChange={(e) => set("tickers", e.target.value)} className={clsx(fieldCls, "num w-full py-1.5 text-[12px]")} />
             )}
             <Lbl label="History">
               <Segmented ariaLabel="Lookback" value={String(st.lookback)} onChange={(v) => set("lookback", +v)} options={[1, 2, 3, 5].map((y) => ({ value: String(y), label: `${y}Y` }))} />
