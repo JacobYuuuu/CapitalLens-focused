@@ -236,8 +236,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="sticky top-0 z-30">
-          <header className="relative z-[1] flex h-14 items-center gap-2.5 border-b border-line bg-panel/95 px-3 backdrop-blur md:px-4">
+        {/* On a phone only the header stays pinned (display: contents lets it stick to the page); the demo notice and
+            the index tape scroll away so they do not take a fifth of the screen. From md up the whole block is pinned. */}
+        <div className="z-30 max-md:contents md:sticky md:top-0">
+          <header className="relative z-[1] flex h-14 max-md:sticky max-md:top-0 max-md:z-30 items-center gap-2.5 border-b border-line bg-panel/95 px-3 backdrop-blur md:px-4">
             <button className="grid h-8 w-8 shrink-0 place-items-center rounded-[5px] text-fg-2 hover:bg-panel-2 md:hidden" onClick={() => setMobileOpen(true)} aria-label="Open menu"><Menu size={17} /></button>
             <div data-tour="search" className="min-w-0 flex-1 md:max-w-md"><TickerPicker value={ticker} onSelect={openCompany} shortcut className="w-full" placeholder="Search companies, tickers" /></div>
             <ActiveCompany />
