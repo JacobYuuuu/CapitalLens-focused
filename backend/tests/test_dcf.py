@@ -233,6 +233,53 @@ def test_default_assumptions_cope_with_two_years_of_history():
     dcf.run_dcf(a)
 
 
+def _with_balance_sheet(fin: dict, revenue: list, cf_wc: list, **bal) -> dict:
+    """NVTK's statements with the last years' revenue, working-capital cash flow and balance sheet replaced."""
+    n = len(revenue)
+    cut = lambda d: {k: (v[-n:] if isinstance(v, list) else v) for k, v in d.items()}  # noqa: E731
+    inc, cf = cut(fin["income_statement"]), cut(fin["cash_flow"])
+    b = {**cut(fin["balance_sheet"]), "accrued_liabilities": [0.0] * n, "inventory": [0.0] * n, **bal}
+    return {**fin, "fiscal_years": fin["fiscal_years"][-n:], "period_ends": fin["period_ends"][-n:],
+            "income_statement": {**inc, "revenue": revenue}, "balance_sheet": b,
+            "cash_flow": {**cf, "change_in_working_capital": cf_wc}}
+
+
+def test_default_nwc_is_operating_working_capital_share_of_revenue():
+    """Hand check: operating NWC = receivables + inventory - payables - accrued, averaged as a share of
+    revenue over the last 3 years: (100+50-60-10)/800, (110+55-66-11)/880, (121+60-72-12)/968 = 10.0% each."""
+    from app.data import demo
+    fin = _with_balance_sheet(demo.financials("NVTK"), [800.0, 880.0, 968.0], [0.0, 0.0, 0.0],
+                              receivables=[100.0, 110.0, 121.0], inventory=[50.0, 55.0, 60.0],
+                              accounts_payable=[60.0, 66.0, 72.0], accrued_liabilities=[10.0, 11.0, 12.0])
+    expected = (80 / 800 + 88 / 880 + 97 / 968) / 3
+    a, why = dcf.default_assumptions(fin, 200.0, fin["shares_outstanding"], 0.09)
+    assert a.nwc_pct == pytest.approx(expected)
+    assert "10.0% of revenue over the last 3 years" in why["nwc_pct"]
+
+
+def test_default_nwc_ignores_a_noisy_cash_flow_working_capital_line():
+    """Regression test with Apple's FY2023-FY2026 SEC figures ($m). Live mode derives the cash-flow
+    working-capital line as OCF - net income - D&A - SBC, a residual that also carries deferred taxes and
+    one-off payments. The old default (median of -line / revenue change) gave 22.8% for a company whose
+    payables exceed its receivables and inventory. The balance sheet gives -6.0%, floored at 0%."""
+    from app.data import demo
+    fin = _with_balance_sheet(demo.financials("NVTK"), [383285.0, 391035.0, 416161.0, 478834.0],
+                              [-8804.0, 1385.0, -25089.0, -14290.0],
+                              receivables=[29508.0, 33410.0, 39777.0, 43817.0], inventory=[6331.0, 7286.0, 5718.0, 14541.0],
+                              accounts_payable=[62611.0, 68960.0, 69860.0, 82252.0])
+    a, why = dcf.default_assumptions(fin, 342.01, fin["shares_outstanding"], 0.0958)
+    assert a.nwc_pct == 0.0
+    assert "-6.0% of revenue" in why["nwc_pct"] and "Set to 0%" in why["nwc_pct"]
+
+
+def test_default_nwc_falls_back_when_receivables_and_payables_are_missing():
+    from app.data import demo
+    fin = demo.financials("NVTK")
+    bal = {**fin["balance_sheet"], "receivables": [None] * 5, "accounts_payable": [None] * 5}
+    a, why = dcf.default_assumptions({**fin, "balance_sheet": bal}, 200.0, fin["shares_outstanding"], 0.09)
+    assert a.nwc_pct == 0.05 and "not reported" in why["nwc_pct"]
+
+
 # ---------------------------------------------------------------- reverse DCF
 @pytest.mark.parametrize("g", [-0.05, 0.0, 0.07, 0.25])
 def test_reverse_dcf_recovers_the_growth_behind_a_price(g):

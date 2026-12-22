@@ -6,6 +6,8 @@ A financial research and modeling platform: company research from three-statemen
 
 Next.js and TypeScript on the front end, Python (FastAPI, NumPy, pandas) on the back end. It runs fully offline on fictional demo data with no paid APIs; live mode uses SEC EDGAR fundamentals and Tiingo prices.
 
+**Live demo:** [capitallens-focused.onrender.com](https://capitallens-focused.onrender.com) (free hosting: if it has been idle, the first load takes a minute or two while the server wakes).
+
 > **Educational project, not investment advice.** The demo companies are fictional and every screen that shows their data is labelled **DEMO DATA**.
 
 **Read next:** [interview walkthrough](docs/walkthrough.md) (formulas, architecture, decisions, limitations) · [case study](docs/case-study.md) (one fictional company from research to report) · [grounding evaluation](docs/grounding-evaluation.md)
@@ -44,9 +46,9 @@ Code: [`finance/fpa.py`](backend/app/finance/fpa.py), [`fpa_workspace.py`](backe
 
 ## A five-minute tour
 
-Run it locally (below) and open the demo, which is dated **2026-12-18**. The first visit shows a three-step tour, which you can skip.
+Open the [live demo](https://capitallens-focused.onrender.com) or run it locally (below). The demo data is dated **2026-12-18**. The first visit shows a three-step tour, which you can skip.
 
-1. **DCF Valuation** (NVTK): the defaults value NVTK at **$138.62 against a $209.53 price**. Click *Unlevered free cash flow* to see each year's formula. Raise *Terminal growth* and watch the value, the sensitivity grids and the reverse DCF update. The reverse DCF card shows the market is pricing in 21.9% annual growth.
+1. **DCF Valuation** (NVTK): the defaults value NVTK at **$138.71 against a $209.53 price**. Click *Unlevered free cash flow* to see each year's formula. Raise *Terminal growth* and watch the value, the sensitivity grids and the reverse DCF update. The reverse DCF card shows the market is pricing in 21.9% annual growth.
 2. **AI Analyst**: run *Equity research report*. The chip at the top reports how many numbers matched their cited source. *Show where each number was found* lists the source and field behind each one.
 3. **FP&A Workspace** (fictional Lumen Ridge Software): year to date, operating profit is **529 ($000) behind budget**, and the waterfall shows hosting costs are the main cause. Click any variance row for its arithmetic. The *Volume and rate* card shows subscription revenue beat budget with fewer customer-months than planned, because ARPU was higher.
 4. **Reports**: download the NVTK PDF and Excel workbook. On the Excel *DCF* sheet, change a blue input and the valuation recalculates.
@@ -145,6 +147,7 @@ These are choices, not errors. Each is stated in the UI and tested.
 | Beta | 2-year daily OLS, Blume-adjusted | Raw beta, weekly or monthly returns, industry beta |
 | Stock-based compensation | A real cost (not added back) | Added back to FCF, with dilution counted in shares |
 | Default exit multiple | Current EV / latest reported EBITDA, bounded to [6x, 30x] | Peer median or a long-run sector multiple |
+| Default working capital | Operating NWC / revenue (3-year average) applied to new revenue; floored at 0% | Each item in days, or the negative ratio kept |
 | Volume/rate joint term | Inside the rate effect | Shown separately or inside volume |
 | ARPU | Revenue per customer-month, customers averaged over each month | Revenue per period-end customer |
 | Materiality | 5% of budget and 0.5% of budgeted revenue | A single percentage or absolute threshold |
@@ -155,7 +158,7 @@ These are choices, not errors. Each is stated in the UI and tested.
 
 | Suite | Count | Covers |
 |---|---:|---|
-| Backend `pytest` | 390 | Formulas against hand calculations and textbook cases, edge cases, every API route, Excel and PDF parity with the engine, account isolation, the grounding check and its evaluation |
+| Backend `pytest` | 394 | Formulas against hand calculations and textbook cases, edge cases, every API route, Excel and PDF parity with the engine, account isolation, the grounding check and its evaluation |
 | Frontend `vitest` | 52 | Formatters, inputs, live recalculation, request sharing, citations rendering, glossary, shortcuts |
 | Playwright smoke test | 1 | Loads the dashboard, opens the DCF, changes an input, checks that the value updates, and fails on any server error |
 
@@ -204,7 +207,7 @@ The frontend's one setting, `API_URL` (default `http://localhost:8000`), is wher
 
 ## Deployment
 
-**Public demo on Render (free):** [`deploy/Dockerfile`](deploy/Dockerfile) packs the API and the web app into one container, and [`render.yaml`](render.yaml) describes it as one free web service named `capitallens-focused`. It sets `PUBLIC_DEMO=true`, `SESSION_COOKIE_SECURE=true` and `LIVE_DATA_ENABLED=false`, and needs no secrets.
+**Public demo on Render (free),** live at [capitallens-focused.onrender.com](https://capitallens-focused.onrender.com): [`deploy/Dockerfile`](deploy/Dockerfile) packs the API and the web app into one container, and [`render.yaml`](render.yaml) describes it as one free web service named `capitallens-focused`. It sets `PUBLIC_DEMO=true`, `SESSION_COOKIE_SECURE=true` and `LIVE_DATA_ENABLED=false`, and needs no secrets.
 
 1. In Render, choose **New → Blueprint**, pick this repository, and click **Apply**.
 2. Pushes to `main` redeploy it.

@@ -72,6 +72,15 @@ def test_dates_years_and_list_numbers_are_not_claims():
     assert check("As of 2026-12-18, in FY2025 and over 5 years [S2].", SOURCES)["numbers_checked"] == 0
 
 
+def test_registry_codes_are_labels_not_claims():
+    """Live SEC profiles describe the industry as "SIC 3571: Electronic Computers"; real AAPL data flagged 3571."""
+    r = check("SIC 3571: Electronic Computers [S1]. CIK 320193 [S1]. NAICS code 334111 [S1].", SOURCES)
+    assert r["numbers_checked"] == 0 and r["issues"] == []
+    # a figure in the same sentence is still checked
+    assert statuses("SIC 3571; revenue was $1,250M in FY2025 [S2].") == ["verified"]
+    assert statuses("SIC 3571; revenue was $9,999M [S2].") == ["unmatched"]
+
+
 def test_outflows_may_be_written_as_positive_amounts():
     assert statuses("Capital expenditures were $120M in FY2025 [S2].") == ["verified"]
 

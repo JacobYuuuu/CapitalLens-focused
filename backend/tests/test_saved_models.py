@@ -36,7 +36,7 @@ def test_dcf_save_version_restore_and_delete(client):
     wacc = client.post("/api/wacc", json=content["wacc_inputs"]).json()["wacc"]
     direct = client.post("/api/dcf", json={**content["assumptions"], "wacc": round(wacc, 6)}).json()["result"]["value_per_share"]
     assert m["headline"]["value_per_share"] == pytest.approx(direct)
-    assert m["headline"]["value_per_share"] == pytest.approx(138.62, abs=0.01)
+    assert m["headline"]["value_per_share"] == pytest.approx(138.71, abs=0.01)
 
     same = client.put(f"/api/models/{m['id']}", json={"content": content, "note": "no change"}).json()
     assert same["unchanged"] is True and same["version"] == 1

@@ -8,7 +8,8 @@ How a response is checked:
 2. Every number in a claim is parsed with its unit: "%", "pp" (percentage points), "bps", "x" (a multiple),
    "B"/"bn"/"billion" or "M"/"million" (USD), "$" alone (dollars, e.g. a share price) or none. ISO dates are
    ignored, and so are unitless whole numbers that look like years or small counts (1900-2100, or 10 and
-   under), because "5 years" or "1." is not a claim about the data.
+   under), because "5 years" or "1." is not a claim about the data. Registry codes such as "SIC 3571" or
+   "CIK 320193" are labels, not figures, and are ignored too.
 3. The number is converted to the unit the sources store. Sources keep ratios as decimals and amounts in
    USD millions, so 12.3% is compared with 0.123 and $1.2B with 1,200.
 4. The tolerance comes from the precision the number is written with: half a unit of its last digit.
@@ -41,6 +42,9 @@ NUM = re.compile(
     r"(?:\s?(?P<unit>%|pp\b|percentage points?\b|bps\b|basis points?\b|x\b|bn\b|billion\b|B\b|million\b|M\b))?(?!\w|\.\d)")
 # ISO dates and times are masked before numbers are read, so "2026-12-18" is not three numbers.
 DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?")
+# Registry codes (an SEC filer's industry code or CIK, a NAICS code) are masked the same way: in live mode
+# the company profile reads "SIC 3571: Electronic Computers", and 3571 is a label, not a reported figure.
+CODE = re.compile(r"\b(?:SIC|NAICS|CIK)(?: code)?:?\s?#?\d+\b")
 FY_AFTER = re.compile(r"^\)?\s*(?:in|for|during|of)\s+FY(\d{4})\b")
 FY_BEFORE = re.compile(r"FY(\d{4}):\s*$")
 
@@ -174,7 +178,8 @@ def check(text: str, sources: list[dict]) -> dict:
     labels = {s.get("id", f"S{i + 1}"): s.get("label", s.get("id", f"S{i + 1}")) for i, s in enumerate(sources)}
 
     details, unsupported = [], []
-    for claim, cites in _claims(DATE.sub(lambda m: " " * len(m.group(0)), text)):
+    blank = lambda m: " " * len(m.group(0))      # noqa: E731 - keeps offsets so claims stay aligned
+    for claim, cites in _claims(CODE.sub(blank, DATE.sub(blank, text))):
         stripped = claim.strip().lstrip("#>*-| ").strip()
         if stripped and UNSUPPORTED.search(claim) and not NEGATED.search(claim):
             unsupported.append({"text": stripped[:240], "trigger": UNSUPPORTED.search(claim).group(0)})
