@@ -10,9 +10,76 @@ import { api } from "@/lib/api";
 
 interface Answer {
   task: string; mode: "llm" | "rule_based"; model: string | null; notice: string | null; content: string; llm_configured: boolean; disclaimer: string;
-  grounding: { numbers_checked: number; unverified: string[]; method: string };
+  grounding: Grounding;
   sources: { id: string; label: string; provider: string; kind: string; retrieved_at: string | null; url: string | null; period: string }[];
 }
+type GroundingStatus = "verified" | "wrong_period" | "wrong_source" | "uncited" | "unmatched";
+interface GroundingDetail {
+  text: string; unit: string; cited: string[]; year: number | null; status: GroundingStatus; reason: string | null;
+  matched: { source: string; path: string; value: number; year: number | null } | null;
+}
+interface Grounding {
+  numbers_checked: number; verified: number; unverified: string[]; method: string;
+  details: GroundingDetail[]; unsupported_claims: { text: string; trigger: string }[];
+}
+const STATUS_LABEL: Record<Exclude<GroundingStatus, "verified">, string> = {
+  wrong_period: "Wrong year", wrong_source: "Wrong source", uncited: "No citation", unmatched: "Not in source",
+};
+
+function GroundingCard({ g, onCite }: { g: Grounding; onCite: (id: string) => void }) {
+  const issues = g.details.filter((d) => d.status !== "verified");
+  const matched = g.details.filter((d) => d.status === "verified");
+  const clean = issues.length === 0 && g.unsupported_claims.length === 0;
+  return (
+    <Card title="Grounding check" subtitle="Each number must be in the source cited next to it, in the unit and year stated">
+      <div className="space-y-2.5 text-[12.5px]">
+        {g.numbers_checked === 0 ? (
+          <div className="text-muted">No numeric claims to check.</div>
+        ) : clean ? (
+          <div className="flex items-center gap-2 text-pos"><CheckCircle2 size={15} /> {g.verified} of {g.numbers_checked} numbers matched their cited source.</div>
+        ) : (
+          <div className="flex items-center gap-2 text-warn-fg"><ShieldAlert size={15} /> {issues.length} of {g.numbers_checked} numbers need review{g.unsupported_claims.length ? `, plus ${g.unsupported_claims.length} unsupported claim${g.unsupported_claims.length > 1 ? "s" : ""}` : ""}.</div>
+        )}
+        {issues.length > 0 && (
+          <ul className="space-y-1.5">
+            {issues.map((d, i) => (
+              <li key={i} className="rounded-[4px] border border-warn/30 px-2 py-1.5 text-[11.5px] leading-snug">
+                <div className="flex items-center gap-2"><span className="num font-semibold text-warn-fg">{d.text}</span><span className="text-[10.5px] uppercase tracking-wide text-muted">{STATUS_LABEL[d.status as keyof typeof STATUS_LABEL]}</span></div>
+                <div className="mt-0.5 text-muted">{d.reason}</div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {g.unsupported_claims.length > 0 && (
+          <div>
+            <div className="text-[11.5px] font-medium text-fg-2">Claims the retrieved data cannot support</div>
+            <ul className="mt-1 space-y-1">
+              {g.unsupported_claims.map((u, i) => <li key={i} className="text-[11.5px] leading-snug text-muted">&ldquo;{u.text}&rdquo; <span className="text-faint">(mentions {u.trigger})</span></li>)}
+            </ul>
+            <p className="mt-1 text-[11px] text-faint">Found by a keyword screen, so claims phrased without a trigger word are not caught.</p>
+          </div>
+        )}
+        {matched.length > 0 && (
+          <details className="border-t border-line pt-2">
+            <summary className="cursor-pointer text-[11.5px] text-fg-2">Show where each number was found</summary>
+            <ul className="mt-1.5 max-h-72 space-y-px overflow-y-auto pr-1">
+              {matched.map((d, i) => (
+                <li key={i} className="flex items-baseline justify-between gap-2 text-[11px]">
+                  <span className="num text-fg">{d.text}</span>
+                  <button onClick={() => d.matched && onCite(d.matched.source)} className="num min-w-0 truncate text-right text-muted hover:text-accent" title={d.matched ? `${d.matched.path} = ${d.matched.value}` : ""}>
+                    {d.matched?.source} · {d.matched?.path}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        <p className="text-[11px] leading-snug text-faint">{g.method}</p>
+      </div>
+    </Card>
+  );
+}
+
 const TASKS: { id: string; label: string; desc: string; icon: typeof FileText }[] = [
   { id: "report", label: "Equity research report", desc: "Structured, sourced multi-section report", icon: BookOpen },
   { id: "summary", label: "Summarize statements", desc: "Income, balance sheet and cash flow highlights", icon: FileText },
@@ -47,7 +114,7 @@ export default function AssistantPage() {
     <>
       <PageHeader title="AI research analyst"
         meta={<span className="text-[11.5px] text-muted">{meta?.llm_configured ? `LLM: ${meta.llm_model}` : "Rule-based analyst (no LLM key configured)"}</span>}
-        description="Answers use only data retrieved for the selected companies. Figures carry [S#] source references, facts are separated from assumptions, and a grounding check flags any number that cannot be traced." />
+        description="Answers use only data retrieved for the selected companies. Figures carry [S#] source references, facts are separated from assumptions, and a grounding check flags any number that is not in the source it cites." />
       <div className="grid gap-3 lg:grid-cols-[280px_minmax(0,1fr)] 2xl:grid-cols-[280px_minmax(0,1fr)_320px]">
         {/* Left rail: context and tasks */}
         <div className="space-y-3">
@@ -105,7 +172,7 @@ export default function AssistantPage() {
                 <BarChart3 size={26} className="text-faint" />
                 <div className="text-[13px] text-fg-2">Choose a research task to analyse <b className="num text-fg">{ticker}</b>.</div>
                 <Button size="sm" onClick={() => ask("report")}><BookOpen size={13} /> Generate equity research report</Button>
-                {!meta?.llm_configured && <p className="max-w-md text-[11.5px] text-muted">No LLM key is configured, so a deterministic analyst writes every sentence from templates and computed signals and cannot invent figures. Set <code className="font-mono">ANTHROPIC_API_KEY</code> on the backend for LLM answers grounded in the same data.</p>}
+                {!meta?.llm_configured && <p className="max-w-md text-[11.5px] text-muted">No LLM key is configured, so a deterministic analyst writes every sentence from templates and computed signals and cites a source for every number. Set <code className="font-mono">ANTHROPIC_API_KEY</code> on the backend for LLM answers grounded in the same data.</p>}
               </div>
             </Card>
           ) : (
@@ -120,17 +187,7 @@ export default function AssistantPage() {
         {/* Right rail: grounding and sources */}
         {answer && !busy && (
           <div className="space-y-3 lg:col-start-2 2xl:col-start-auto">
-            <Card title="Grounding check" subtitle={answer.grounding.method}>
-              {answer.grounding.unverified.length === 0 ? (
-                <div className="flex items-center gap-2 text-[12.5px] text-pos"><CheckCircle2 size={15} /> All {answer.grounding.numbers_checked} numbers traced to retrieved data.</div>
-              ) : (
-                <div className="text-[12.5px]">
-                  <div className="flex items-center gap-2 text-warn-fg"><ShieldAlert size={15} /> {answer.grounding.unverified.length} of {answer.grounding.numbers_checked} numbers not matched directly.</div>
-                  <p className="mt-1 text-[11.5px] text-muted">These may be derived calculations (for example a ratio of two sourced values) or errors. Verify before use:</p>
-                  <div className="mt-1.5 flex flex-wrap gap-1">{answer.grounding.unverified.map((u) => <span key={u} className="num rounded-[3px] border border-warn/30 px-1 text-[11px] text-warn-fg">{u}</span>)}</div>
-                </div>
-              )}
-            </Card>
+            <GroundingCard g={answer.grounding} onCite={cite} />
             <Card title="Sources" subtitle="Click a citation in the text to highlight it" bodyClass="p-1.5">
               <ul className="space-y-px">
                 {answer.sources.map((s) => (
