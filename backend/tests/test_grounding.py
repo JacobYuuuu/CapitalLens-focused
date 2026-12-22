@@ -96,3 +96,11 @@ def test_a_block_marked_with_a_fiscal_year_is_period_checked():
     src = SOURCES + [{"id": "S4", "data": {"fiscal_year": 2025, "fcf_conversion": 1.21}}]
     assert [d["status"] for d in check("Conversion was 1.21x in FY2025 [S4].", src)["details"]] == ["verified"]
     assert [d["status"] for d in check("Conversion was 1.21x in FY2023 [S4].", src)["details"]] == ["wrong_period"]
+
+
+def test_provenance_prefers_the_field_named_in_the_sentence_then_the_latest_year():
+    src = [{"id": "S1", "data": {"fiscal_years": [2024, 2025], "roe": [0.5, 0.31], "debt_to_equity": [0.52, 0.48]}}]
+    m = check("Debt/equity of 0.5x [S1].", src)["details"][0]["matched"]
+    assert m["path"] == "debt_to_equity[2025]"
+    m = check("ROE was 0.5x in FY2024 [S1].", src)["details"][0]["matched"]
+    assert m["path"] == "roe[2024]"

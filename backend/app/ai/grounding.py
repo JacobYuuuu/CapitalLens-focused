@@ -150,6 +150,22 @@ def _match(leaves: list[Leaf], t: float, tol: float) -> list[Leaf]:
     return [lf for lf in leaves if abs(abs(lf.value) - abs(t)) <= slack]
 
 
+_GENERIC = {"value", "assumptions", "screening", "thresholds", "multiples", "quote", "target", "peers", "formula", "above", "below"}
+
+
+def _best(cands: list[Leaf], before: str, year: int | None) -> Leaf:
+    """The match to show as provenance: the stated year first, then the field whose name best fits the
+    words just before the number ("debt/equity 0.5x" -> debt_to_equity), then the latest year."""
+    words = set(re.findall(r"[a-z]{3,}", before.lower()))
+
+    def score(lf: Leaf) -> tuple:
+        keys = {w for w in re.split(r"[^a-z]+", lf.path.lower()) if len(w) >= 3 and w not in _GENERIC}
+        fit = sum(1 for k in keys if any(w.startswith(k[:5]) for w in words))
+        return (year is not None and lf.year == year, fit, lf.year or 0)
+
+    return max(cands, key=score)
+
+
 def check(text: str, sources: list[dict]) -> dict:
     leaves = _leaves(sources)
     by_source: dict[str, list[Leaf]] = {}
@@ -184,7 +200,7 @@ def check(text: str, sources: list[dict]) -> dict:
             cited_hits = [lf for sid in cites for lf in _match(by_source.get(sid, []), t, tol)]
             ok = in_period(cited_hits)
             if ok:
-                best = next((c for c in ok if c.year == year), ok[0]) if year else ok[0]
+                best = _best(ok, claim[max(0, m.start() - 60):m.start()], year)
                 rec["matched"] = {"source": best.source, "path": best.path, "value": best.value, "year": best.year}
             else:
                 elsewhere = in_period(_match(leaves, t, tol))
