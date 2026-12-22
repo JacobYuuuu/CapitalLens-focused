@@ -6,6 +6,8 @@ A financial research and modeling platform: company research from three-statemen
 
 Next.js and TypeScript on the front end, Python (FastAPI, NumPy, pandas) on the back end. It runs fully offline on fictional demo data with no paid APIs; live mode uses SEC EDGAR fundamentals and Tiingo prices.
 
+**Live demo:** [capitallens-focused.onrender.com](https://capitallens-focused.onrender.com) (free hosting: if it has been idle, the first load takes a minute or two while the server wakes).
+
 > **Educational project, not investment advice.** The demo companies are fictional and every screen that shows their data is labelled **DEMO DATA**.
 
 **Read next:** [interview walkthrough](docs/walkthrough.md) (formulas, architecture, decisions, limitations) · [case study](docs/case-study.md) (one fictional company from research to report) · [grounding evaluation](docs/grounding-evaluation.md)
@@ -44,7 +46,7 @@ Code: [`finance/fpa.py`](backend/app/finance/fpa.py), [`fpa_workspace.py`](backe
 
 ## A five-minute tour
 
-Run it locally (below) and open the demo, which is dated **2026-12-18**. The first visit shows a three-step tour, which you can skip.
+Open the [live demo](https://capitallens-focused.onrender.com) or run it locally (below). The demo data is dated **2026-12-18**. The first visit shows a three-step tour, which you can skip.
 
 1. **DCF Valuation** (NVTK): the defaults value NVTK at **$138.62 against a $209.53 price**. Click *Unlevered free cash flow* to see each year's formula. Raise *Terminal growth* and watch the value, the sensitivity grids and the reverse DCF update. The reverse DCF card shows the market is pricing in 21.9% annual growth.
 2. **AI Analyst**: run *Equity research report*. The chip at the top reports how many numbers matched their cited source. *Show where each number was found* lists the source and field behind each one.
@@ -204,7 +206,7 @@ The frontend's one setting, `API_URL` (default `http://localhost:8000`), is wher
 
 ## Deployment
 
-**Public demo on Render (free):** [`deploy/Dockerfile`](deploy/Dockerfile) packs the API and the web app into one container, and [`render.yaml`](render.yaml) describes it as one free web service named `capitallens-focused`. It sets `PUBLIC_DEMO=true`, `SESSION_COOKIE_SECURE=true` and `LIVE_DATA_ENABLED=false`, and needs no secrets.
+**Public demo on Render (free),** live at [capitallens-focused.onrender.com](https://capitallens-focused.onrender.com): [`deploy/Dockerfile`](deploy/Dockerfile) packs the API and the web app into one container, and [`render.yaml`](render.yaml) describes it as one free web service named `capitallens-focused`. It sets `PUBLIC_DEMO=true`, `SESSION_COOKIE_SECURE=true` and `LIVE_DATA_ENABLED=false`, and needs no secrets.
 
 1. In Render, choose **New → Blueprint**, pick this repository, and click **Apply**.
 2. Pushes to `main` redeploy it.
