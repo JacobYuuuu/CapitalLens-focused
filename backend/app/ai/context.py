@@ -51,6 +51,7 @@ def calculations(r: dict) -> dict:
     om = rat["operating_margin"]
     ni, fcf = inc["net_income"][-1], cf.get("free_cash_flow", [None])[-1]
     return {
+        "fiscal_year": r["financials"]["fiscal_years"][-1],
         "total_debt": (bal["short_term_debt"][-1] or 0) + (bal["long_term_debt"][-1] or 0),
         "fcf_conversion": _ratio(fcf, ni) if ni and ni > 0 else None,
         "roe_to_roa": _ratio(rat["roe"][-1], rat["roa"][-1]),
@@ -120,7 +121,7 @@ def company_context(ctx: Context, ticker: str, with_valuation: bool = True) -> d
             ids["comps"] = ctx.add(f"{ticker} comparable-company analysis vs {', '.join(prof['default_peers'])}",
                                    {"name": "CapitalLens comps model", "kind": "model"}, f"trailing FY{fy[-1]}",
                                    {"target": c["target"], "peers": c["peers"], "implied_prices": c["implied_prices"],
-                                    "blended_implied_price": c["blended_implied_price"],
+                                    "multiple_stats": c["multiple_stats"], "blended_implied_price": c["blended_implied_price"],
                                     "blended_upside": c["blended_upside"]})
             out["comps"] = c
             med, own = c["multiple_stats"]["ev_ebitda"]["median"], r["valuation"]["ev_ebitda"]

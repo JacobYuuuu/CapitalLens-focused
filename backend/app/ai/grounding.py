@@ -17,7 +17,8 @@ How a response is checked:
 5. The number must match a value inside one of the sources its claim cites. A match only in another
    source is reported as a wrong citation; a claim with numbers and no citation is reported as uncited.
 6. When the number is tied to a fiscal year ("$9.9B in FY2021", "FY2023: 12.0%") and it matches a
-   value in a yearly series, the matched value must belong to that year.
+   value in a yearly series (or in a block a source marks with "fiscal_year"), the matched value must
+   belong to that year.
 
 Signs are compared on absolute values, because responses legitimately present outflows as positive
 amounts ("capital expenditures of $1.2B" for a -1,200 cash-flow line). A sign error is therefore not
@@ -64,13 +65,14 @@ def _leaves(sources: list[dict]) -> list[Leaf]:
     """Every number in every source, with its path and, for yearly series, its fiscal year."""
     out: list[Leaf] = []
 
-    def walk(obj, sid: str, path: str, years: list | None) -> None:
+    def walk(obj, sid: str, path: str, years: list | None, year: int | None = None) -> None:
         if isinstance(obj, dict):
             fy = obj.get("fiscal_years") if isinstance(obj.get("fiscal_years"), list) else years
+            y = obj.get("fiscal_year") if isinstance(obj.get("fiscal_year"), int) else year   # a block of one year's values
             for k, v in obj.items():
-                if k == "fiscal_years":
+                if k in ("fiscal_years", "fiscal_year"):
                     continue
-                walk(v, sid, f"{path}.{k}" if path else str(k), fy)
+                walk(v, sid, f"{path}.{k}" if path else str(k), fy, y)
         elif isinstance(obj, list):
             aligned = years is not None and len(obj) == len(years)
             for i, v in enumerate(obj):
@@ -79,7 +81,7 @@ def _leaves(sources: list[dict]) -> list[Leaf]:
                 else:
                     walk(v, sid, f"{path}[{i}]", None)
         elif isinstance(obj, (int, float)) and not isinstance(obj, bool):
-            out.append(Leaf(sid, path, float(obj)))
+            out.append(Leaf(sid, path, float(obj), year))
 
     for i, s in enumerate(sources):
         walk(s.get("data", {}), s.get("id", f"S{i + 1}"), "", None)

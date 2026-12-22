@@ -90,3 +90,9 @@ def test_unsupported_qualitative_claims_are_flagged(text):
 @pytest.mark.parametrize("text", ["Guidance is not in the retrieved data.", "Management quality needs primary research (10-K)."])
 def test_negated_mentions_are_not_flagged(text):
     assert check(text, SOURCES)["unsupported_claims"] == []
+
+
+def test_a_block_marked_with_a_fiscal_year_is_period_checked():
+    src = SOURCES + [{"id": "S4", "data": {"fiscal_year": 2025, "fcf_conversion": 1.21}}]
+    assert [d["status"] for d in check("Conversion was 1.21x in FY2025 [S4].", src)["details"]] == ["verified"]
+    assert [d["status"] for d in check("Conversion was 1.21x in FY2023 [S4].", src)["details"]] == ["wrong_period"]
