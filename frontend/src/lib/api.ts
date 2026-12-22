@@ -55,12 +55,31 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/**
+ * GETs used by components (useApi) share one request per path: while it is in flight, and for two seconds after,
+ * so widgets that mount a moment apart (the alert bell and the alerts widget) do not each hit the server. Any
+ * write clears the window, so data read after an edit is always fresh.
+ */
+const SHARE_MS = 2000;
+const shared = new Map<string, { p: Promise<unknown>; at: number | null }>();
+export function sharedGet<T>(path: string): Promise<T> {
+  const hit = shared.get(path);
+  if (hit && (hit.at === null || Date.now() - hit.at < SHARE_MS)) return hit.p as Promise<T>;
+  const entry: { p: Promise<unknown>; at: number | null } = { p: Promise.resolve(), at: null };
+  entry.p = request<T>(path).then(
+    (v) => { entry.at = Date.now(); return v; },
+    (e) => { shared.delete(path); throw e; });     // a failure is not shared: the next caller retries
+  shared.set(path, entry);
+  return entry.p as Promise<T>;
+}
+const write = <T>(path: string, init: RequestInit) => { shared.clear(); return request<T>(path, init); };
+
 export const api = {
   get: <T>(path: string) => request<T>(path),
-  post: <T>(path: string, body: unknown) => request<T>(path, { method: "POST", body: JSON.stringify(body) }),
-  put: <T>(path: string, body: unknown) => request<T>(path, { method: "PUT", body: JSON.stringify(body) }),
-  patch: <T>(path: string, body: unknown) => request<T>(path, { method: "PATCH", body: JSON.stringify(body) }),
-  del: (path: string) => request<void>(path, { method: "DELETE" }),
+  post: <T>(path: string, body: unknown) => write<T>(path, { method: "POST", body: JSON.stringify(body) }),
+  put: <T>(path: string, body: unknown) => write<T>(path, { method: "PUT", body: JSON.stringify(body) }),
+  patch: <T>(path: string, body: unknown) => write<T>(path, { method: "PATCH", body: JSON.stringify(body) }),
+  del: (path: string) => write<void>(path, { method: "DELETE" }),
   async download(path: string, body: unknown, fallbackName: string) {
     const res = await send(path, { method: "POST", body: JSON.stringify(body) });
     if (!res.ok) {
