@@ -94,7 +94,9 @@ def test_history_end_stops_at_yesterday_until_the_session_is_complete():
     ny = live.NY
     assert live.alpaca_history_end(dt.datetime(2026, 12, 18, 15, 0, tzinfo=ny)) == "2026-12-17"
     assert live.alpaca_history_end(dt.datetime(2026, 12, 18, 17, 59, tzinfo=ny)) == "2026-12-17"
-    assert live.alpaca_history_end(dt.datetime(2026, 12, 18, 18, 0, tzinfo=ny)) == "2026-12-18"
+    # From 18:00 ET: a timestamp 16 minutes back (18:00 EST = 23:00 UTC), never a bare date for today,
+    # which the free plan rejects as "recent SIP data" (seen against the real API).
+    assert live.alpaca_history_end(dt.datetime(2026, 12, 18, 18, 0, tzinfo=ny)) == "2026-12-18T22:44:00Z"
 
 
 def test_alpaca_prices_follows_pages_and_caches(monkeypatch):
@@ -193,3 +195,24 @@ def test_overlay_labels_the_alpaca_quote():
     out = live.overlay_quote(p, live.parse_alpaca_snapshot(_snap("2026-12-18T15:30:00Z")))
     assert out["source"]["name"] == "Alpaca daily bars + Alpaca IEX intraday"
     assert out["frame"]["close"].iloc[-1] == 101.0
+
+
+def test_dividends_that_are_ex_but_not_yet_paid_are_kept(monkeypatch):
+    """Alpaca filters by process (payment) date: NVDA's 2026-12-02 dividend paid on 12-23 was missing
+    when the window ended today. The window now runs ahead and only not-yet-ex rows are dropped."""
+    seen = {}
+    today = dt.datetime.now(live.NY).date()
+    future_ex = (today + dt.timedelta(days=10)).isoformat()
+
+    def fake(url, *, params, **_):
+        if "bars" in url:
+            return {"bars": {"NVDA": [_bar("2024-01-02", 100)]}}, "now"
+        seen.update(params)
+        return {"corporate_actions": {"cash_dividends": [
+            {"rate": 0.25, "ex_date": today.isoformat(), "process_date": (today + dt.timedelta(days=21)).isoformat()},
+            {"rate": 0.25, "ex_date": future_ex, "process_date": future_ex}]}}, "now"
+
+    monkeypatch.setattr(live, "_fetch_json", fake)
+    p = live.alpaca_prices("NVDA")
+    assert seen["end"] > today.isoformat()
+    assert list(p["dividends"].index.strftime("%Y-%m-%d")) == [today.isoformat()]

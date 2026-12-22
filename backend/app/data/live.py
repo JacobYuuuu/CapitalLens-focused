@@ -458,12 +458,15 @@ def _alpaca_pages(path: str, params: dict) -> list[dict]:
 
 
 def alpaca_history_end(now: dt.datetime | None = None) -> str:
-    """Last date to request daily bars for. Today's bar is only complete well after the 16:00 ET close,
-    so before 18:00 ET the request stops at yesterday and the intraday quote supplies today. A date
-    (not a time) also keeps the request older than the 15-minute window the free plan cannot query."""
+    """End of the daily-bar request. Today's bar is only final well after the 16:00 ET close, so before
+    18:00 ET the request stops at yesterday (a date, which Alpaca reads as the whole day) and the
+    intraday quote supplies today. From 18:00 ET it ends 16 minutes ago: the free plan refuses
+    consolidated (SIP) data from the last 15 minutes, and a bare date for today counts as recent."""
     now = (now or dt.datetime.now(dt.UTC)).astimezone(NY)
-    day = now.date() if now.hour >= 18 else now.date() - dt.timedelta(days=1)
-    return day.isoformat()
+    if now.hour < 18:
+        return (now.date() - dt.timedelta(days=1)).isoformat()
+    end = (now - dt.timedelta(minutes=16)).astimezone(dt.UTC).replace(microsecond=0)
+    return end.isoformat().replace("+00:00", "Z")
 
 
 def alpaca_prices(ticker: str, start: str = "2019-01-01") -> dict:
@@ -489,13 +492,17 @@ def alpaca_prices(ticker: str, start: str = "2019-01-01") -> dict:
         return payload, cache_put(f"alpaca:bars:{t}:{start}", payload)
 
     def fetch_actions() -> tuple[Any, str]:
+        # Alpaca filters corporate actions by process date (the payment date for a dividend), which can
+        # be weeks after the ex-date. The window runs past today so a dividend that has gone ex but not
+        # yet paid is included; anything not yet ex is dropped.
+        today = dt.datetime.now(NY).date()
         pages = _alpaca_pages("/v1/corporate-actions", {
             "symbols": t, "types": "cash_dividend,forward_split,reverse_split", "start": start,
-            "end": dt.date.today().isoformat(), "limit": 1000})
+            "end": (today + dt.timedelta(days=120)).isoformat(), "limit": 1000})
         merged: dict[str, list] = {}
         for page in pages:
             for kind, rows in (page.get("corporate_actions") or {}).items():
-                merged.setdefault(kind, []).extend(rows)
+                merged.setdefault(kind, []).extend(r for r in rows if r.get("ex_date", "") <= today.isoformat())
         return merged, cache_put(f"alpaca:actions:{t}:{start}", merged)
 
     ttl = s.live_history_ttl_seconds
