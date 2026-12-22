@@ -157,7 +157,7 @@ These are choices, not errors. Each is stated in the UI and tested.
 
 | Suite | Count | Covers |
 |---|---:|---|
-| Backend `pytest` | 390 | Formulas against hand calculations and textbook cases, edge cases, every API route, Excel and PDF parity with the engine, account isolation, the grounding check and its evaluation |
+| Backend `pytest` | 391 | Formulas against hand calculations and textbook cases, edge cases, every API route, Excel and PDF parity with the engine, account isolation, the grounding check and its evaluation |
 | Frontend `vitest` | 52 | Formatters, inputs, live recalculation, request sharing, citations rendering, glossary, shortcuts |
 | Playwright smoke test | 1 | Loads the dashboard, opens the DCF, changes an input, checks that the value updates, and fails on any server error |
 
