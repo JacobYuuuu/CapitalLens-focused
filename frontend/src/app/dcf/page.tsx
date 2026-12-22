@@ -225,7 +225,7 @@ export default function DcfPage() {
           {!r ? (!error && <Loading rows={6} label="Calculating…" />) : (
             <div className={clsx("space-y-3 transition-opacity", loading && "opacity-80", error && "opacity-50")} aria-busy={loading}>
               <StatGrid className="grid-cols-2 md:grid-cols-3 2xl:grid-cols-6">
-                <Stat size="lg" label="Intrinsic value / share" value={<span className="text-[24px] text-accent" data-testid="dcf-value-per-share">{usd(r.value_per_share)}</span>} sub={`WACC ${pct(effectiveWacc, 2)} · ${a.terminal_method === "perpetuity" ? `g ${pct(a.terminal_growth, 1)}` : `${a.exit_multiple.toFixed(1)}x exit`}`} className="border-l-[3px] border-l-accent bg-accent-soft" />
+                <Stat size="lg" label="Value per share" value={<span className="text-[24px] text-accent" data-testid="dcf-value-per-share">{usd(r.value_per_share)}</span>} sub={`WACC ${pct(effectiveWacc, 2)} · ${a.terminal_method === "perpetuity" ? `g ${pct(a.terminal_growth, 1)}` : `${a.exit_multiple.toFixed(1)}x exit`}`} className="border-l-[3px] border-l-accent bg-accent-soft" />
                 <Stat size="lg" label="Current price" value={<span className="text-[24px]">{usd(r.current_price)}</span>} sub={d.is_demo ? "demo price" : "last close"} />
                 <Stat size="lg" label="Upside / (downside)" value={<span className="text-[24px]"><Delta value={r.upside} digits={1} /></span>} sub={r.upside !== null ? (r.upside >= 0 ? "model value above price" : "model value below price") : ""} />
                 <Stat size="lg" label="Enterprise value" value={millions(r.enterprise_value)} />
