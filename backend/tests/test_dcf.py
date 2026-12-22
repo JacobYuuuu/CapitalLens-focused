@@ -204,3 +204,30 @@ def test_warnings_flag_growth_above_the_economy():
 def test_non_positive_price_is_ignored():
     r = dcf.run_dcf(base(current_price=0))
     assert r["current_price"] is None and r["upside"] is None
+
+
+# ---------------------------------------------------------------- default assumptions
+
+def test_default_exit_multiple_is_the_current_trading_multiple():
+    """Regression test: the default was computed from the projected final-year margin, not the latest
+    reported EBITDA, although the rationale called it the current trading multiple."""
+    from app.data import demo
+    fin = demo.financials("NVTK")
+    inc, cf, bal = fin["income_statement"], fin["cash_flow"], fin["balance_sheet"]
+    price, shares = 200.0, fin["shares_outstanding"]
+    ebitda = inc["operating_income"][-1] + cf["depreciation_amortization"][-1]
+    ev = price * shares + (bal["short_term_debt"][-1] or 0) + (bal["long_term_debt"][-1] or 0) - bal["cash_and_equivalents"][-1]
+    a, why = dcf.default_assumptions(fin, price, shares, 0.09)
+    assert a.exit_multiple == pytest.approx(round(min(30, max(6, ev / ebitda)), 1))
+    assert "EBITDA" in why["exit_multiple"]
+
+
+def test_default_assumptions_cope_with_two_years_of_history():
+    from app.data import demo
+    fin = demo.financials("NVTK")
+    cut = lambda d: {k: (v[-2:] if isinstance(v, list) else v) for k, v in d.items()}  # noqa: E731
+    short = {**fin, "fiscal_years": fin["fiscal_years"][-2:], "period_ends": fin["period_ends"][-2:],
+             "income_statement": cut(fin["income_statement"]), "balance_sheet": cut(fin["balance_sheet"]),
+             "cash_flow": cut(fin["cash_flow"])}
+    a, _ = dcf.default_assumptions(short, 200.0, fin["shares_outstanding"], 0.09)
+    dcf.run_dcf(a)

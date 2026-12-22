@@ -349,9 +349,11 @@ def default_assumptions(fin: dict, price: float, shares: float, wacc: float, yea
     wc = cf.get("change_in_working_capital")
     nwc_vals = []
     if wc:
-        for i in range(len(rev) - 3, len(rev)):
+        for i in range(max(1, len(rev) - 3), len(rev)):
+            if rev[i] is None or rev[i - 1] is None or wc[i] is None:
+                continue
             d_rev = rev[i] - rev[i - 1]
-            if i > 0 and d_rev and wc[i] is not None and abs(d_rev) > 1e-9:
+            if abs(d_rev) > 1e-9:
                 nwc_vals.append(-wc[i] / d_rev)
     nwc_pct = _clip(float(np.median(nwc_vals)) if nwc_vals else 0.05, -0.2, 0.4)
 
@@ -360,9 +362,13 @@ def default_assumptions(fin: dict, price: float, shares: float, wacc: float, yea
 
     debt = (bal.get("short_term_debt", [0])[-1] or 0) + (bal.get("long_term_debt", [0])[-1] or 0)
     cash = bal.get("cash_and_equivalents", [0])[-1] or 0
-    ebitda_n = rev[-1] * margin[-1] + rev[-1] * da_pct
+    # Current trading EV / EBITDA, from the latest reported year (not from projected margins).
+    op_now = inc["operating_income"][-1]
+    da_now = da[-1] if da[-1] is not None else rev[-1] * da_pct
+    ebitda_now = op_now + da_now if op_now is not None else None
     ev_now = price * shares + debt - cash
-    exit_mult = _clip(ev_now / ebitda_n, 6.0, 30.0) if ebitda_n > 0 else 15.0
+    raw_mult = ev_now / ebitda_now if ebitda_now and ebitda_now > 0 else None
+    exit_mult = _clip(raw_mult, 6.0, 30.0) if raw_mult is not None else 15.0
 
     a = DCFAssumptions(
         base_revenue=rev[-1], revenue_growth=growth, ebit_margin=margin, tax_rate=tax,
@@ -379,7 +385,9 @@ def default_assumptions(fin: dict, price: float, shares: float, wacc: float, yea
         "capex_pct": (f"3-year average capital expenditures / revenue ({capex_pct:.1%})." if capex_hist
                       else "Capital expenditures are not reported in the filings; 4.0% of revenue assumed - review this input."),
         "nwc_pct": f"Median historical change in NWC per $ of revenue growth ({nwc_pct:.1%}).",
-        "exit_multiple": f"Current trading EV/EBITDA, bounded to [6x, 30x] ({exit_mult:.1f}x).",
+        "exit_multiple": (f"Current trading EV/EBITDA: EV {ev_now:,.0f} / FY{fin['fiscal_years'][-1]} EBITDA {ebitda_now:,.0f} = {raw_mult:.1f}x"
+                          + (f", bounded to [6x, 30x] ({exit_mult:.1f}x)." if exit_mult != raw_mult else ".")
+                          if raw_mult is not None else "EBITDA is not positive, so the current multiple is not meaningful; 15.0x assumed - review this input."),
         "terminal_growth": f"{terminal_growth:.1%}: a long-run nominal GDP-like rate; should not exceed long-term economic growth.",
         "net_debt": f"Total debt {debt:,.0f} less cash {cash:,.0f} from the latest balance sheet.",
     }
