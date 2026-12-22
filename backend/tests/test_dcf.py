@@ -280,6 +280,55 @@ def test_default_nwc_falls_back_when_receivables_and_payables_are_missing():
     assert a.nwc_pct == 0.05 and "not reported" in why["nwc_pct"]
 
 
+# ---------------------------------------------------------------- default scenarios
+
+@pytest.mark.parametrize("margin,scale", [(0.31, 1.0), (0.15, 1.0), (0.06, 0.4), (0.0376, 0.0376 / 0.15), (-0.05, 1.0)])
+def test_scenario_margin_shifts_scale_below_a_15_percent_margin(margin, scale):
+    assert dcf.margin_shift_scale([0.2, margin]) == pytest.approx(scale)    # the final (steady-state) year decides
+
+
+def _costco() -> dcf.DCFAssumptions:
+    """Costco's live-mode defaults from its FY2026 10-K (USD millions), as the app derived them."""
+    return dcf.DCFAssumptions(
+        base_revenue=303154.0, revenue_growth=[0.0778, 0.0733, 0.0689, 0.0644, 0.06], ebit_margin=[0.0376] * 5,
+        tax_rate=0.2473, da_pct=[0.0088] * 5, capex_pct=[0.0199] * 5, nwc_pct=0.0, wacc=0.0683,
+        terminal_growth=0.025, exit_multiple=30.0, net_debt=-14045.0, shares_outstanding=443.77, current_price=1030.56)
+
+
+def test_bear_case_does_not_wipe_out_a_thin_margin():
+    """Regression test: the fixed -3 pp bear margin shift took Costco's 3.8% operating margin to 0.8%, an 80%
+    cut far below its 3.3%-3.9% five-year range, and valued the shares below zero. Scaled to the margin, the
+    bear case is a 20% cut (to 3.0%) and stays positive."""
+    a = _costco()
+    old = {s["name"]: s["value_per_share"] for s in dcf.scenarios(a, dcf.DEFAULT_SCENARIOS)["scenarios"]}
+    assert old["Bear"] < 0
+    shifts = {s.name: s for s in dcf.default_scenarios(a)}
+    assert shifts["Bear"].margin_shift == pytest.approx(-0.03 * 0.0376 / 0.15, abs=1e-6)
+    assert shifts["Bull"].margin_shift == pytest.approx(0.02 * 0.0376 / 0.15, abs=1e-6)
+    assert a.ebit_margin[-1] + shifts["Bear"].margin_shift == pytest.approx(0.0376 * 0.8)
+    new = {s["name"]: s["value_per_share"] for s in dcf.scenarios(a)["scenarios"]}
+    assert 0 < new["Bear"] < new["Base"] < new["Bull"]
+
+
+def test_default_scenarios_keep_full_shifts_at_normal_margins_and_explicit_shifts_are_used_as_entered():
+    a = base(ebit_margin=[0.25, 0.25])
+    assert dcf.default_scenarios(a) == dcf.DEFAULT_SCENARIOS
+    thin = base(ebit_margin=[0.05, 0.05])
+    typed = [ScenarioShift("Bear", margin_shift=-0.03, probability=0.5), ScenarioShift("Base", probability=0.5)]
+    assert dcf.scenarios(thin, typed)["scenarios"][0]["margin_shift"] == -0.03     # what the user typed is kept
+
+
+def test_dcf_defaults_return_the_scaled_scenarios_with_their_rationale():
+    from app import analysis
+    d = analysis.dcf_defaults("ALTV")                     # demo company with a 6.8% margin
+    m = d["assumptions"]["ebit_margin"][-1]
+    bear = next(s for s in d["scenarios"] if s["name"] == "Bear")
+    assert bear["margin_shift"] == pytest.approx(-0.03 * m / 0.15, abs=1e-6)
+    assert "scaled" in d["rationale"]["scenarios"]
+    nvtk = analysis.dcf_defaults("NVTK")                  # 31% margin: unchanged
+    assert next(s for s in nvtk["scenarios"] if s["name"] == "Bear")["margin_shift"] == -0.03
+
+
 # ---------------------------------------------------------------- reverse DCF
 @pytest.mark.parametrize("g", [-0.05, 0.0, 0.07, 0.25])
 def test_reverse_dcf_recovers_the_growth_behind_a_price(g):

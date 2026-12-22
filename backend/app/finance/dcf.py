@@ -103,6 +103,33 @@ DEFAULT_SCENARIOS = [
     ScenarioShift("Base", 0.0, 0.0, 0.0, 0.0, 0.0, 0.50),
     ScenarioShift("Bull", 0.03, 0.02, -0.005, 0.005, 2.0, 0.25),
 ]
+# The margin shifts above (-3 / +2 percentage points) are sized for a business earning about 15%: a 20% cut
+# in the bear case. Below that margin they shrink in proportion, so the bear case stays a 20% cut instead of
+# wiping out a thin margin (-3 pp would take a 3.8% retailer to 0.8%, far outside anything it has reported).
+MARGIN_SHIFT_REFERENCE = 0.15
+
+
+def margin_shift_scale(ebit_margin: list[float]) -> float:
+    """Factor applied to the default scenario margin shifts, from the final projected (steady-state) margin:
+    1 at or above MARGIN_SHIFT_REFERENCE, margin / reference below it. A projection that never turns a
+    profit keeps the full shifts, because there is no positive margin to protect."""
+    m = ebit_margin[-1]
+    return 1.0 if m <= 0 or m >= MARGIN_SHIFT_REFERENCE else m / MARGIN_SHIFT_REFERENCE
+
+
+def default_scenarios(a: "DCFAssumptions") -> list[ScenarioShift]:
+    """The bear / base / bull shifts for this company: DEFAULT_SCENARIOS with margin shifts scaled to its margin."""
+    k = margin_shift_scale(a.ebit_margin)
+    return [replace(s, margin_shift=round(s.margin_shift * k, 6)) for s in DEFAULT_SCENARIOS]
+
+
+def scenario_rationale(a: "DCFAssumptions") -> str:
+    m, k = a.ebit_margin[-1], margin_shift_scale(a.ebit_margin)
+    if k == 1.0:
+        return "Margin shifts of -3 / +2 percentage points, sized for a margin of 15% or more."
+    bear, bull = (s.margin_shift for s in default_scenarios(a) if s.name in ("Bear", "Bull"))
+    return (f"Margin shifts scaled to the {m:.1%} margin: {bear * 100:+.2f} / {bull * 100:+.2f} percentage points "
+            f"(the -3 / +2 points used at 15% or more, x {k:.2f}), so the bear case is a 20% cut, not a wipe-out.")
 
 
 def discount_factor(wacc: float, t: float) -> float:
@@ -293,7 +320,7 @@ def apply_scenario(a: DCFAssumptions, s: ScenarioShift) -> DCFAssumptions:
 
 
 def scenarios(a: DCFAssumptions, shifts: list[ScenarioShift] | None = None) -> dict:
-    shifts = shifts or DEFAULT_SCENARIOS
+    shifts = shifts or default_scenarios(a)
     out = []
     for s in shifts:
         sa = apply_scenario(a, s)
