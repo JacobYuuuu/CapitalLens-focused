@@ -8,7 +8,7 @@ interface Step { target?: string; title: string; body: string }
 const STEPS: Step[] = [
   { title: "Welcome to CapitalLens", body: "An equity research and financial modelling workspace. This 60-second tour shows where things are. Every figure is labelled as demo, delayed or live data, with its source and date." },
   { target: "search", title: "Search any company", body: "Find a company by ticker or name (⌘K or /). It becomes the active company across research, DCF, comparables and the models." },
-  { target: "nav", title: "Six workspaces", body: "Markets, equity research, quantitative analytics, corporate finance, portfolio management and reports. Press g then a letter to jump between pages; ? lists the keys." },
+  { target: "nav", title: "Five workspaces", body: "Markets, equity research, corporate finance, portfolio management and reports. Press g then a letter to jump between pages; ? lists the keys." },
   { target: "data-status", title: "Know what data you see", body: "Demo mode uses fictional companies. With API keys set, fundamentals come from SEC EDGAR and prices from Tiingo, refreshed while the market is open." },
   { target: "customize", title: "Make the dashboard yours", body: "Show, hide, reorder and resize widgets. Watchlists are named lists you can switch between." },
   { target: "alerts", title: "Alerts", body: "Get told when a price, daily move, P/E or DCF upside reaches a level. Alerts are checked on the server each time quotes refresh." },

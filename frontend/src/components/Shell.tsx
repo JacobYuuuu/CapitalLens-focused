@@ -1,7 +1,7 @@
 "use client";
 import clsx from "clsx";
 import {
-  Activity, Bot, Building2, Calculator, CalendarClock, FileText, Filter, Table2, History, Landmark, Merge, ClipboardList, ChevronsLeft, ChevronsRight, FileDown, Layers, LayoutDashboard, LineChart, Menu, Moon, PieChart, Scale, Sigma, Sun, Wallet, X, Columns3, Bell, BookOpen, Keyboard } from "lucide-react";
+  Bot, Building2, Calculator, CalendarClock, FileText, Filter, Table2, Landmark, Merge, ClipboardList, ChevronsLeft, ChevronsRight, FileDown, LayoutDashboard, LineChart, Menu, Moon, Scale, Sun, Wallet, X, Columns3, Bell, BookOpen, Keyboard } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useState, useSyncExternalStore } from "react";
@@ -29,22 +29,17 @@ const NAV = [
   { href: "/earnings", label: "Earnings Center", icon: CalendarClock, group: "Equity Research" },
   { href: "/thesis", label: "Thesis Builder", icon: FileText, group: "Equity Research" },
   { href: "/assistant", label: "AI Analyst", icon: Bot, group: "Equity Research" },
-  { href: "/backtest", label: "Backtester", icon: History, group: "Quantitative Analytics" },
-  { href: "/factors", label: "Factor Analysis", icon: Layers, group: "Quantitative Analytics" },
-  { href: "/risk", label: "Monte Carlo", icon: Activity, group: "Quantitative Analytics" },
-  { href: "/options", label: "Options", icon: Sigma, group: "Quantitative Analytics" },
   { href: "/model", label: "Three-Statement Model", icon: Table2, group: "Corporate Finance" },
   { href: "/lbo", label: "LBO Model", icon: Building2, group: "Corporate Finance" },
   { href: "/merger", label: "M&A Model", icon: Merge, group: "Corporate Finance" },
   { href: "/fpa", label: "FP&A Workspace", icon: ClipboardList, group: "Corporate Finance" },
   { href: "/portfolio", label: "Portfolio", icon: Wallet, group: "Portfolio Management" },
-  { href: "/optimizer", label: "Optimizer", icon: PieChart, group: "Portfolio Management" },
   { href: "/alerts", label: "Alerts", icon: Bell, group: "Portfolio Management" },
   { href: "/reports", label: "Reports", icon: FileDown, group: "Reports" },
   { href: "/glossary", label: "Glossary", icon: BookOpen, group: "Reports" },
 ];
 /** Pages that work on the active company; elsewhere, picking a company opens its research page. */
-const COMPANY_PAGES = ["/research", "/dcf", "/comps", "/earnings", "/thesis", "/assistant", "/options", "/model", "/lbo", "/merger", "/reports"];
+const COMPANY_PAGES = ["/research", "/dcf", "/comps", "/earnings", "/thesis", "/assistant", "/model", "/lbo", "/merger", "/reports"];
 
 /**
  * Brand mark: a research lens with a rising price line inside it, on an emerald tile.

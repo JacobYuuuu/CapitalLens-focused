@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
   output: "standalone",
   devIndicators: false,
   experimental: {
-    // Heavy analyses (long backtests, optimizer resampling) can take well over 30 s on a small
+    // Heavier requests (PDF and Excel reports, the AI report) can take well over 30 s on a small
     // shared server such as the free public demo; allow 2 minutes before the /api proxy gives up.
     proxyTimeout: 120_000,
   },

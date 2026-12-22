@@ -9,7 +9,7 @@ const mono = JetBrains_Mono({ variable: "--font-jetbrains", subsets: ["latin"], 
 
 export const metadata: Metadata = {
   title: "CapitalLens · Equity research & portfolio analytics",
-  description: "Equity research, DCF valuation, comparable companies, portfolio risk and Monte Carlo simulation.",
+  description: "Equity research, DCF valuation, FP&A variance analysis and forecasting, and a source-grounded AI research assistant.",
 };
 
 // Applied before paint to avoid a light/dark flash. Light is the default; dark only when the user chose it.
