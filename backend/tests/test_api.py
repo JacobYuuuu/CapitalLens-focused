@@ -86,3 +86,14 @@ def test_excel_dcf_formulas_reproduce_engine(client, tmp_path, variant):
     row = next(r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value == "Intrinsic value per share")
     key = next(k for k in sol if k.upper().endswith(f"DCF'!B{row}"))
     assert float(sol[key].value[0, 0]) == pytest.approx(engine, rel=1e-6)
+
+
+def test_pdf_report_states_the_engine_values_and_labels_demo_data(client):
+    """The PDF is read back as text: its DCF value must be the engine's, and fictional data must say so."""
+    fitz = pytest.importorskip("fitz")
+    a = client.get("/api/dcf/NVTK/defaults").json()["assumptions"]
+    engine = client.post("/api/dcf", json=a).json()["result"]
+    pdf = client.post("/api/reports", json={"ticker": "NVTK", "format": "pdf"})
+    text = " ".join(page.get_text() for page in fitz.open(stream=pdf.content, filetype="pdf"))
+    assert f"${engine['value_per_share']:,.2f}" in text
+    assert "Novatek" in text and ("demo" in text.lower() or "fictional" in text.lower())
