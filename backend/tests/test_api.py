@@ -72,9 +72,10 @@ def test_reports(client):
     assert {"Summary", "Income Statement", "DCF", "Comps", "Sources"} <= set(wb.sheetnames)
 
 
-def test_excel_dcf_formulas_reproduce_engine(client, tmp_path):
+@pytest.mark.parametrize("variant", [{}, {"mid_year": True}, {"mid_year": True, "terminal_method": "exit_multiple"}])
+def test_excel_dcf_formulas_reproduce_engine(client, tmp_path, variant):
     formulas = pytest.importorskip("formulas")
-    a = client.get("/api/dcf/MRDV/defaults").json()["assumptions"]
+    a = {**client.get("/api/dcf/MRDV/defaults").json()["assumptions"], **variant}
     xl = client.post("/api/reports", json={"ticker": "MRDV", "format": "xlsx", "dcf": a})
     path = tmp_path / "m.xlsx"
     path.write_bytes(xl.content)

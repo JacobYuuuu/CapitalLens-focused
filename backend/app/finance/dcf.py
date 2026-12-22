@@ -10,10 +10,18 @@ Per projection year t (t = 1..N):
     UFCF_t     = NOPAT_t + D&A_t - CapEx_t - dNWC_t
     PV_t       = UFCF_t / (1 + WACC)^(t - 0.5 if mid-year else t)
 
-Terminal value at year N:
+Terminal value:
     Perpetuity growth: TV = UFCF_N x (1 + g) / (WACC - g)          (requires WACC > g)
     Exit multiple:     TV = EBITDA_N x EV/EBITDA multiple
-    PV(TV) = TV / (1 + WACC)^N
+    PV(TV) = TV / (1 + WACC)^T, where T = N, except T = N - 0.5 for the perpetuity method under the
+    mid-year convention.
+
+Why the two methods are discounted differently under the mid-year convention: the Gordon formula
+values a stream that keeps arriving in the middle of each year (N + 0.5, N + 1.5, ...), so the value
+it produces sits at N - 0.5. An exit multiple prices the business at a point in time, the end of
+year N, so it is discounted the full N years. (Wall Street Prep, Breaking Into Wall Street and FE
+Training all teach this; a minority of models also discount the exit value at N - 0.5, which is
+why it is listed as a convention in docs/walkthrough.md.) Without the mid-year convention both use N.
 
 Enterprise value = sum(PV_t) + PV(TV)
 Equity value     = Enterprise value - net debt     (net debt = total debt - cash)
@@ -21,7 +29,7 @@ Value per share  = Equity value / diluted shares outstanding
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, replace
 
 import numpy as np
 
@@ -96,9 +104,15 @@ def gordon_terminal_value(fcf_n: float, wacc: float, g: float) -> float:
 
 
 def implied_perpetual_growth(tv: float, fcf_n: float, wacc: float) -> float | None:
-    """Solve TV = FCF(1+g)/(WACC-g) for g."""
+    """Solve TV = FCF(1+g)/(WACC-g) for g:  g = (TV x WACC - FCF) / (TV + FCF)."""
     denom = tv + fcf_n
     return None if denom == 0 else (tv * wacc - fcf_n) / denom
+
+
+def tv_discount_period(a: "DCFAssumptions") -> float:
+    """Years over which the terminal value is discounted (see the module docstring)."""
+    n = len(a.revenue_growth)
+    return n - 0.5 if a.mid_year and a.terminal_method == "perpetuity" else float(n)
 
 
 def run_dcf(a: DCFAssumptions) -> dict:
@@ -141,16 +155,24 @@ def run_dcf(a: DCFAssumptions) -> dict:
         prev_rev = rev
 
     last = rows[-1]
-    df_n = discount_factor(a.wacc, n)
-    # both terminal methods are always computed so they can cross-check each other
+    # Both terminal methods are always computed so they can cross-check each other.
     tv_perp = gordon_terminal_value(last["ufcf"], a.wacc, a.terminal_growth) if a.terminal_growth < a.wacc else None
     tv_exit = last["ebitda"] * a.exit_multiple
     tv = tv_perp if a.terminal_method == "perpetuity" else tv_exit
-    pv_tv = tv * df_n
+    t_tv = tv_discount_period(a)
+    df_tv = discount_factor(a.wacc, t_tv)
+    pv_tv = tv * df_tv
     ev = sum_pv + pv_tv
     equity = ev - a.net_debt
     per_share = equity / a.shares_outstanding
-    upside = None if not a.current_price else per_share / a.current_price - 1
+    price = a.current_price if a.current_price and a.current_price > 0 else None
+    upside = None if price is None else per_share / price - 1
+
+    # Cross-check on one timing basis. Under the mid-year convention the Gordon value sits at N - 0.5 and
+    # the exit value at N, so each is rolled half a year before it is compared with the other.
+    half = (1 + a.wacc) ** 0.5 if a.mid_year else 1.0
+    implied_mult = (tv_perp * half / last["ebitda"]) if tv_perp is not None and last["ebitda"] > 0 else None
+    implied_g = implied_perpetual_growth(tv_exit / half, last["ufcf"], a.wacc)
 
     if a.terminal_method == "perpetuity":
         tv_formula = (f"{last['ufcf']:,.1f} x (1 + {a.terminal_growth:.2%}) / "
@@ -163,27 +185,34 @@ def run_dcf(a: DCFAssumptions) -> dict:
         "projections": rows,
         "sum_pv_fcf": sum_pv,
         "terminal_value": tv,
+        "terminal_discount_period": t_tv,
         "pv_terminal_value": pv_tv,
         "terminal_value_share_of_ev": pv_tv / ev if ev else None,
         "enterprise_value": ev,
         "net_debt": a.net_debt,
         "equity_value": equity,
         "value_per_share": per_share,
-        "current_price": a.current_price,
+        "current_price": price,
         "upside": upside,
         "cross_check": {
             "perpetuity_tv": tv_perp,
             "exit_multiple_tv": tv_exit,
-            "implied_exit_multiple": (tv_perp / last["ebitda"]) if tv_perp and last["ebitda"] > 0 else None,
-            "implied_perpetual_growth": implied_perpetual_growth(tv_exit, last["ufcf"], a.wacc),
+            "implied_exit_multiple": implied_mult,
+            "implied_perpetual_growth": implied_g,
+            "timing_note": ("Mid-year convention: the perpetuity value (at year N - 0.5) is rolled forward half a year "
+                            "before it is compared with the exit-multiple value (at year N).") if a.mid_year else None,
         },
         "formulas": {
             "terminal_value": tv_formula,
-            "pv_terminal_value": f"{tv:,.1f} / (1 + {a.wacc:.2%})^{n} = {pv_tv:,.1f}",
+            "pv_terminal_value": f"{tv:,.1f} / (1 + {a.wacc:.2%})^{t_tv:g} = {pv_tv:,.1f}",
             "enterprise_value": f"{sum_pv:,.1f} + {pv_tv:,.1f} = {ev:,.1f}",
             "equity_value": f"{ev:,.1f} - {a.net_debt:,.1f} (net debt) = {equity:,.1f}",
             "value_per_share": f"{equity:,.1f} / {a.shares_outstanding:,.2f} = {per_share:,.2f}",
-            "upside": (f"{per_share:,.2f} / {a.current_price:,.2f} - 1 = {upside:.2%}" if upside is not None else None),
+            "upside": (f"{per_share:,.2f} / {price:,.2f} - 1 = {upside:.2%}" if upside is not None else None),
+            "implied_exit_multiple": (f"{tv_perp:,.1f}" + (f" x (1 + {a.wacc:.2%})^0.5" if a.mid_year else "")
+                                      + f" / {last['ebitda']:,.1f} = {implied_mult:.2f}x") if implied_mult is not None else None,
+            "implied_perpetual_growth": (f"({tv_exit / half:,.1f} x {a.wacc:.2%} - {last['ufcf']:,.1f}) / "
+                                         f"({tv_exit / half:,.1f} + {last['ufcf']:,.1f}) = {implied_g:.2%}") if implied_g is not None else None,
         },
     }
 

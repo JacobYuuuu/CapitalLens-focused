@@ -140,3 +140,35 @@ def test_default_assumptions_skip_unreported_years():
     fin = {**fin, "cash_flow": {**fin["cash_flow"], "depreciation_amortization": [None] * 5, "capital_expenditures": [None] * 5}}
     a, why = d.default_assumptions(fin, 100.0, fin["shares_outstanding"], 0.09)
     assert a.da_pct[0] == 0.03 and a.capex_pct[0] == 0.04 and "not reported" in why["capex_pct"]
+
+
+# ---------------------------------------------------------------- terminal value timing (mid-year convention)
+def test_mid_year_perpetuity_value_is_discounted_from_n_minus_half():
+    """Regression test: the perpetuity terminal value used to be discounted N years under the mid-year
+    convention. The Gordon value of a stream arriving mid-year sits at N - 0.5, so it is discounted 1.5
+    years here, not 2 (Wall Street Prep, Breaking Into Wall Street)."""
+    r = dcf.run_dcf(base(mid_year=True))
+    tv = 170.5 * 1.02 / 0.08                                     # 2,173.875
+    ev = 155 / 1.1 ** 0.5 + 170.5 / 1.1 ** 1.5 + tv / 1.1 ** 1.5
+    assert r["terminal_discount_period"] == 1.5
+    assert r["pv_terminal_value"] == pytest.approx(tv / 1.1 ** 1.5)
+    assert r["enterprise_value"] == pytest.approx(ev)
+    assert r["value_per_share"] == pytest.approx((ev - 100) / 10)
+    assert "^1.5" in r["formulas"]["pv_terminal_value"]
+
+
+def test_mid_year_exit_multiple_value_is_discounted_from_year_end():
+    r = dcf.run_dcf(base(mid_year=True, terminal_method="exit_multiple"))
+    assert r["terminal_discount_period"] == 2
+    assert r["pv_terminal_value"] == pytest.approx(302.5 * 10 / 1.1 ** 2)
+
+
+@pytest.mark.parametrize("mid_year", [False, True])
+def test_terminal_methods_agree_when_the_multiple_is_the_implied_one(mid_year):
+    """With the exit multiple set to the multiple implied by g, both methods must give the same EV, and
+    the growth implied by that multiple must be g again: the cross-check is on one timing basis."""
+    perp = dcf.run_dcf(base(mid_year=mid_year))
+    m = perp["cross_check"]["implied_exit_multiple"]
+    exit_ = dcf.run_dcf(base(mid_year=mid_year, terminal_method="exit_multiple", exit_multiple=m))
+    assert exit_["enterprise_value"] == pytest.approx(perp["enterprise_value"])
+    assert exit_["cross_check"]["implied_perpetual_growth"] == pytest.approx(0.02)
