@@ -98,3 +98,14 @@ def test_purchase_before_listing_is_rejected():
     a = _series(0.0)
     with pytest.raises(ValueError, match="before the first available price"):
         portfolio.analyze([portfolio.Holding("A", 1, 1, "2020-01-01")], {"A": _data(a)}, _data(a), {}, 0.0)
+
+
+@pytest.mark.parametrize("buy_day, expected", [(19, 10.0), (20, 0.0)])
+def test_dividend_goes_to_holders_before_the_ex_date(buy_day, expected):
+    """A purchase on the ex-date is made at the ex-dividend price, so the seller keeps that dividend."""
+    idx = pd.bdate_range("2023-01-02", periods=40)
+    px = pd.Series(50.0, index=idx)
+    divs = pd.Series([1.0], index=pd.DatetimeIndex([idx[20]]))
+    res = portfolio.analyze([portfolio.Holding("S", 10, 50.0, idx[buy_day].date().isoformat())], {"S": _data(px, divs)},
+                            _data(px), {"S": "X"}, 0.0)
+    assert res["positions"][0]["dividends_received"] == pytest.approx(expected)

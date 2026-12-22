@@ -109,7 +109,7 @@ def analyze(holdings: list[Holding], data: dict[str, dict], benchmark: dict, sec
         sf = split_factor_series(d["frame"].index, d["splits"])
         div_cash = 0.0
         for dd, amt in d["dividends"].items():
-            if dd >= start and dd in cash_div.index:
+            if dd > start and dd in cash_div.index:      # bought on the ex-date: the seller keeps the dividend
                 cash = shares_now * float(amt) / float(sf.get(dd, 1.0))
                 cash_div[dd:] += cash
                 div_cash += cash
