@@ -95,8 +95,9 @@ def run_comps(target: dict, peers: list[dict]) -> dict:
         }
         if row["implied_price_median"] is not None:
             row["formula"] = (
-                f"{s['median']:.2f}x x {target[cfg['metric']]:,.1f}"
-                + (f" - {target['net_debt']:,.1f} net debt" if cfg["kind"] == "ev" else "")
+                (f"({s['median']:.2f}x x {target[cfg['metric']]:,.1f}"
+                 + (f" - {target['net_debt']:,.1f} net debt)" if target["net_debt"] >= 0 else f" + {-target['net_debt']:,.1f} net cash)")
+                 if cfg["kind"] == "ev" else f"{s['median']:.2f}x x {target[cfg['metric']]:,.1f}")
                 + f" / {target['shares']:,.2f} shares = {row['implied_price_median']:,.2f}"
             )
         implied.append(row)

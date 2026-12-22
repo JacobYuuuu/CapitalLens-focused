@@ -101,3 +101,11 @@ def test_implied_price_is_not_meaningful_when_net_debt_exceeds_implied_ev():
 
 def test_implied_price_with_zero_shares_is_none():
     assert comps.implied_price("pe", 15.0, _snap("T", shares=0)) is None
+
+
+@pytest.mark.parametrize("net_debt, words", [(-20.0, "+ 20.0 net cash)"), (20.0, "- 20.0 net debt)")])
+def test_ev_formula_reads_correctly_for_net_cash_and_net_debt(net_debt, words):
+    """The arithmetic shown for an EV multiple is bracketed and never prints a double minus."""
+    out = comps.run_comps(_snap("T", ebitda=12, net_debt=net_debt), [_snap("A", ev_ebitda=10.0), _snap("B", ev_ebitda=10.0)])
+    f = {r["multiple"]: r for r in out["implied_prices"]}["ev_ebitda"]["formula"]
+    assert f.startswith("(10.00x x 12.0 ") and words in f and "- -" not in f
