@@ -66,12 +66,13 @@ def implied_price(multiple_key: str, multiple: float | None, target: dict) -> fl
         return None
     cfg = MULTIPLES[multiple_key]
     metric = target[cfg["metric"]]
-    if metric is None or metric <= 0:
+    if metric is None or metric <= 0 or not target.get("shares"):
         return None
     value = multiple * metric
     if cfg["kind"] == "ev":
-        value -= target["net_debt"]
-    return value / target["shares"]
+        value -= target["net_debt"] or 0.0
+    # Net debt above the implied enterprise value leaves no equity: not meaningful, rather than a negative price.
+    return value / target["shares"] if value > 0 else None
 
 
 def run_comps(target: dict, peers: list[dict]) -> dict:
