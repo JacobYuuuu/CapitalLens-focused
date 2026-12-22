@@ -6,13 +6,9 @@ import { Button } from "@/components/ui";
 
 interface Step { target?: string; title: string; body: string }
 const STEPS: Step[] = [
-  { title: "Welcome to CapitalLens", body: "An equity research and financial modelling workspace. This 60-second tour shows where things are. Every figure is labelled as demo, delayed or live data, with its source and date." },
-  { target: "search", title: "Search any company", body: "Find a company by ticker or name (⌘K or /). It becomes the active company across research, DCF, comparables and the models." },
-  { target: "nav", title: "Five workspaces", body: "Markets, equity research, corporate finance, portfolio management and reports. Press g then a letter to jump between pages; ? lists the keys." },
-  { target: "data-status", title: "Know what data you see", body: "Demo mode uses fictional companies. With API keys set, fundamentals come from SEC EDGAR and prices from Tiingo, refreshed while the market is open." },
-  { target: "customize", title: "Make the dashboard yours", body: "Show, hide, reorder and resize widgets. Watchlists are named lists you can switch between." },
-  { target: "alerts", title: "Alerts", body: "Get told when a price, daily move, P/E or DCF upside reaches a level. Alerts are checked on the server each time quotes refresh." },
-  { title: "A good place to start", body: "Open DCF valuation and change year-1 growth: every output recalculates and each row shows its formula. The glossary explains every measure. Press ? at any time for shortcuts or to replay this tour." },
+  { title: "Welcome to CapitalLens", body: "An equity research and FP&A workspace, running here on fictional demo companies. Every figure is labelled as demo, delayed or live data, with its source and date. Three short steps." },
+  { target: "nav", title: "Start with the three flagship workspaces", body: "DCF valuation (with a reverse DCF and the arithmetic behind every row), the AI analyst (every number checked against the source it cites) and the FP&A workspace (budget vs actual, volume and rate, rolling forecasts)." },
+  { target: "data-status", title: "Know what data you see", body: "Demo mode uses fictional companies and simulated prices. Press ? for keyboard shortcuts or to replay this tour; the glossary defines every measure." },
 ];
 const PAD = 6;
 
@@ -23,7 +19,6 @@ export function Tour({ onClose }: { onClose: () => void }) {
   const step = STEPS[i];
   const finish = onClose;
 
-  useEffect(() => { router.push("/"); }, [router]);
   // Track the spotlighted element: it can move (scroll, resize) or appear late (just navigated to the dashboard).
   useEffect(() => {
     const measure = () => {
@@ -48,12 +43,14 @@ export function Tour({ onClose }: { onClose: () => void }) {
   }, [finish]);
 
   // Place the card below the target if there is room, otherwise above; keep it on screen.
-  const W = 320;
+  // Positions are numeric: the card's fade-in animation ends on transform: none, which would cancel a
+  // translate(-50%, -50%) centring. Widths shrink to fit a phone.
   const vw = typeof window !== "undefined" ? window.innerWidth : 1200;
   const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+  const W = Math.min(320, vw - 24), WC = Math.min(380, vw - 24);
   const style: React.CSSProperties = rect
     ? { top: rect.bottom + 12 + 180 < vh ? rect.bottom + 12 : Math.max(12, rect.top - 12 - 180), left: Math.min(Math.max(12, rect.left), vw - W - 12), width: W }
-    : { top: "50%", left: "50%", transform: "translate(-50%, -50%)", width: 380 };
+    : { top: Math.max(12, vh / 2 - 120), left: (vw - WC) / 2, width: WC };
   if (rect && rect.left + rect.width / 2 < 260 && rect.height > vh * 0.5) Object.assign(style, { top: Math.min(rect.top + 80, vh - 220), left: rect.right + 12 }); // tall sidebar: beside it
 
   return (
@@ -67,10 +64,11 @@ export function Tour({ onClose }: { onClose: () => void }) {
         <h2 className="text-[14px] font-semibold">{step.title}</h2>
         <p className="mt-1.5 text-[12.5px] leading-relaxed text-fg-2">{step.body}</p>
         <div className="mt-3 flex items-center justify-between">
-          <button onClick={finish} className="text-[12px] text-muted hover:text-fg">Skip tour</button>
+          {i < STEPS.length - 1 ? <button onClick={finish} className="whitespace-nowrap text-[12px] text-muted hover:text-fg">Skip tour</button> : <span />}
           <div className="flex gap-1.5">
             {i > 0 && <Button size="sm" variant="ghost" onClick={() => setI(i - 1)}>Back</Button>}
-            {i < STEPS.length - 1 ? <Button size="sm" onClick={() => setI(i + 1)} autoFocus>Next</Button> : <Button size="sm" onClick={finish} autoFocus>Done</Button>}
+            {i < STEPS.length - 1 ? <Button size="sm" onClick={() => setI(i + 1)} autoFocus>Next</Button>
+              : <><Button size="sm" variant="ghost" onClick={finish}>Done</Button><Button size="sm" onClick={() => { finish(); router.push("/dcf"); }} autoFocus>Open DCF valuation</Button></>}
           </div>
         </div>
       </div>
