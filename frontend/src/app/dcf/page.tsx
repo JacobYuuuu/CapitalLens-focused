@@ -147,11 +147,14 @@ export default function DcfPage() {
         </Notice></div>
       )}
       {r && (
-        <a href="#dcf-outputs" className="mb-3 grid grid-cols-3 gap-2 rounded-md border border-line border-l-[3px] border-l-accent bg-accent-soft px-3 py-2 xl:hidden" aria-label="Jump to the valuation results">
+        // On phones the strip stays under the sticky header, so the value is in view while inputs are edited.
+        <div className="sticky top-14 z-20 mb-3 rounded-md bg-panel shadow-sm md:static md:bg-transparent md:shadow-none xl:hidden">
+        <a href="#dcf-outputs" className="grid grid-cols-3 gap-2 rounded-md border border-line border-l-[3px] border-l-accent bg-accent-soft px-3 py-2" aria-label="Jump to the valuation results">
           <span><span className="t-label block">Value / share</span><span className="num text-[17px] font-semibold text-accent">{usd(r.value_per_share)}</span></span>
           <span><span className="t-label block">Price</span><span className="num text-[17px] font-semibold">{usd(r.current_price)}</span></span>
           <span><span className="t-label block">Upside</span><span className="num text-[17px] font-semibold"><Delta value={r.upside} digits={1} /></span></span>
         </a>
+        </div>
       )}
       <div className="grid gap-3 xl:grid-cols-[460px_minmax(0,1fr)]">
         {/* ------------------------------------------------ assumptions */}
