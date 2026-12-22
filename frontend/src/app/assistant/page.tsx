@@ -86,9 +86,11 @@ function GroundingChip({ g }: { g: Grounding }) {
   return (
     <a href="#grounding" className={clsx("mb-3 inline-flex items-center gap-1.5 rounded-[4px] border px-2 py-1 text-[11.5px]",
       issues ? "border-warn/40 text-warn-fg" : "border-pos/30 text-pos")}>
-      {issues ? <ShieldAlert size={13} /> : <CheckCircle2 size={13} />}
-      {issues ? `Grounding: ${issues} item${issues > 1 ? "s" : ""} to review` : `Grounding: ${g.verified} of ${g.numbers_checked} numbers matched their cited source`}
-      <span className="text-muted">· see the check</span>
+      {issues ? <ShieldAlert size={13} className="shrink-0" /> : <CheckCircle2 size={13} className="shrink-0" />}
+      <span>
+        {issues ? `Grounding: ${issues} item${issues > 1 ? "s" : ""} to review` : `Grounding: ${g.verified} of ${g.numbers_checked} numbers matched their cited source`}
+        <span className="text-muted"> · see the check</span>
+      </span>
     </a>
   );
 }
