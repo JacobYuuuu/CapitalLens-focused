@@ -231,3 +231,44 @@ def test_default_assumptions_cope_with_two_years_of_history():
              "cash_flow": cut(fin["cash_flow"])}
     a, _ = dcf.default_assumptions(short, 200.0, fin["shares_outstanding"], 0.09)
     dcf.run_dcf(a)
+
+
+# ---------------------------------------------------------------- reverse DCF
+@pytest.mark.parametrize("g", [-0.05, 0.0, 0.07, 0.25])
+def test_reverse_dcf_recovers_the_growth_behind_a_price(g):
+    a = base(revenue_growth=[0.10, 0.10, 0.10, 0.10, 0.10], ebit_margin=[0.2] * 5, da_pct=[0.05] * 5, capex_pct=[0.05] * 5)
+    price = dcf.run_dcf(dcf.replace(a, revenue_growth=[g] * 5))["value_per_share"]
+    r = dcf.implied_growth(a, price)
+    assert r["available"] and r["implied_growth"] == pytest.approx(g, abs=1e-6)
+    assert r["value_at_implied_growth"] == pytest.approx(price, rel=1e-6)
+    assert r["base_growth_cagr"] == pytest.approx(0.10)
+    assert r["gap_vs_base"] == pytest.approx(g - 0.10, abs=1e-6)
+
+
+def test_reverse_dcf_uses_the_current_price_by_default_and_matches_hand_solution():
+    # One year, no reinvestment: V(g) = [1000(1+g) x 0.2 x 0.75 x (1 + 1/0.08 x 1.02)] / 1.1 / 10 per share.
+    a = base(revenue_growth=[0.0], ebit_margin=[0.2], da_pct=[0.0], capex_pct=[0.0], nwc_pct=0.0, net_debt=0)
+    k = 0.2 * 0.75 * (1 + 1.02 / 0.08) / 1.1 / 10 * 1000      # value per share per unit of revenue index
+    price = 230.0
+    r = dcf.implied_growth(dcf.replace(a, current_price=price))
+    assert r["implied_growth"] == pytest.approx(price / k - 1, abs=1e-6)
+
+
+def test_reverse_dcf_explains_when_no_growth_rate_reaches_the_price():
+    a = base()
+    r = dcf.implied_growth(a, 1e6)
+    assert not r["available"] and "No constant growth rate" in r["reason"] and "always below" in r["reason"]
+    assert not dcf.implied_growth(a, None if a.current_price is None else -1)["available"]
+
+
+def test_reverse_dcf_finds_the_lower_root_when_growth_destroys_value():
+    """If each extra dollar of revenue needs more working capital than it earns, value falls with growth
+    and the solver must still bracket the price rather than assume monotonicity."""
+    a = base(revenue_growth=[0.1] * 3, ebit_margin=[0.10] * 3, da_pct=[0.0] * 3, capex_pct=[0.0] * 3, nwc_pct=0.9)
+    slow = dcf.run_dcf(dcf.replace(a, revenue_growth=[-0.1] * 3))["value_per_share"]
+    flat = dcf.run_dcf(dcf.replace(a, revenue_growth=[0.0] * 3))["value_per_share"]
+    assert 0 < flat < slow                                     # value decreasing in growth
+    target = (slow + flat) / 2
+    r = dcf.implied_growth(a, target)
+    assert r["available"] and -0.1 < r["implied_growth"] < 0.0
+    assert r["value_at_implied_growth"] == pytest.approx(target, rel=1e-6)

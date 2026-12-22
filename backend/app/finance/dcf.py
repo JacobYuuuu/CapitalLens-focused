@@ -311,6 +311,77 @@ def scenarios(a: DCFAssumptions, shifts: list[ScenarioShift] | None = None) -> d
             "note": None if weighted is not None else "Scenario probabilities must sum to 100% for a weighted value."}
 
 
+# --------------------------------------------------------------- reverse DCF
+REVERSE_GROWTH_RANGE = (-0.30, 0.60)
+
+
+def implied_growth(a: DCFAssumptions, price: float | None = None, lo: float = REVERSE_GROWTH_RANGE[0],
+                   hi: float = REVERSE_GROWTH_RANGE[1], tol: float = 1e-7) -> dict:
+    """Reverse DCF: the constant annual revenue growth over the projection period at which the model's
+    value per share equals the market price, with every other input (margins, reinvestment, WACC,
+    terminal assumptions) held as entered.
+
+    Value per share is not guaranteed to rise with growth: when each extra dollar of revenue needs more
+    capex and working capital than it earns, faster growth destroys value. So the solver scans the range
+    on a grid for a sign change of V(g) - price, then bisects inside the first bracket it finds."""
+    price = price if price is not None else a.current_price
+    n = len(a.revenue_growth)
+    base_cagr = float(np.prod([1 + g for g in a.revenue_growth]) ** (1 / n) - 1)
+    out = {"available": False, "price": price, "projection_years": n, "base_growth_cagr": base_cagr,
+           "search_range": [lo, hi], "held_constant": ["EBIT margin path", "D&A and CapEx % of revenue", "working capital %",
+                                                       "tax rate", "WACC", "terminal assumptions", "net debt", "shares"]}
+    if not price or price <= 0:
+        return {**out, "reason": "A positive market price is needed to solve for implied growth."}
+
+    def f(g: float) -> float | None:
+        v = _value(replace(a, revenue_growth=[g] * n))
+        return None if v is None else v - price
+
+    grid = [lo + (hi - lo) * k / 90 for k in range(91)]
+    vals = [f(g) for g in grid]
+    bracket = None
+    for (g0, v0), (g1, v1) in zip(zip(grid, vals), zip(grid[1:], vals[1:])):
+        if v0 is None or v1 is None:
+            continue
+        if v0 == 0:
+            bracket = (g0, g0)
+            break
+        if v0 * v1 < 0:
+            bracket = (g0, g1)
+            break
+    if bracket is None:
+        finite = [(g, v) for g, v in zip(grid, vals) if v is not None]
+        if not finite:
+            return {**out, "reason": "The model is invalid across the whole growth range (check the terminal inputs)."}
+        v_lo, v_hi = finite[0][1] + price, finite[-1][1] + price
+        side = "above" if min(v_lo, v_hi) > price else "below"
+        return {**out, "reason": (f"No constant growth rate between {lo:.0%} and {hi:.0%} reaches the price of ${price:,.2f}: "
+                                  f"the model value runs from ${v_lo:,.2f} to ${v_hi:,.2f}, always {side} it.")}
+    a0, b0 = bracket
+    fa = f(a0)
+    for _ in range(200):
+        if b0 - a0 < tol:
+            break
+        mid = (a0 + b0) / 2
+        fm = f(mid)
+        if fm is None:
+            break
+        if (fm < 0) == (fa < 0):
+            a0, fa = mid, fm
+        else:
+            b0 = mid
+    g = (a0 + b0) / 2
+    solved = run_dcf(replace(a, revenue_growth=[g] * n))
+    sign_changes = sum(1 for v0, v1 in zip(vals, vals[1:]) if v0 is not None and v1 is not None and v0 * v1 < 0)
+    return {**out, "available": True, "implied_growth": g, "gap_vs_base": g - base_cagr,
+            "value_at_implied_growth": solved["value_per_share"],
+            "final_year_revenue": solved["projections"][-1]["revenue"],
+            "base_final_year_revenue": run_dcf(a)["projections"][-1]["revenue"],
+            "multiple_solutions": sign_changes > 1,
+            "formula": (f"Solve V(g) = ${price:,.2f} for a constant growth g: V({g:.2%}) = ${solved['value_per_share']:,.2f}; "
+                        f"revenue {a.base_revenue:,.1f} x (1 + {g:.2%})^{n} = {solved['projections'][-1]['revenue']:,.1f}")}
+
+
 # --------------------------------------------------------------- default assumptions
 def _clip(x: float, lo: float, hi: float) -> float:
     return float(min(hi, max(lo, x)))

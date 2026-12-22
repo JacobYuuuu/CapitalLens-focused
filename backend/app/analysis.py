@@ -70,7 +70,8 @@ def full_dcf(a: dcf.DCFAssumptions, shifts: list[dcf.ScenarioShift] | None = Non
             "sensitivity_alt": dcf.sensitivity(
                 dcf.DCFAssumptions(**{**asdict(a), "terminal_method":
                                       "exit_multiple" if a.terminal_method == "perpetuity" else "perpetuity"})),
-            "scenarios": dcf.scenarios(a, shifts)}
+            "scenarios": dcf.scenarios(a, shifts),
+            "reverse": dcf.implied_growth(a)}
 
 
 def comps_for(ticker: str, peers: list[str] | None = None) -> dict:
