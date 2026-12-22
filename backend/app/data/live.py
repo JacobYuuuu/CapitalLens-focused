@@ -2,8 +2,13 @@
 
 * SEC EDGAR XBRL "companyfacts" API -- free, no key; SEC asks for a descriptive User-Agent
   and <= 10 requests/second. https://www.sec.gov/edgar/sec-api-documentation
-* Tiingo end-of-day prices -- free tier with an API key (TIINGO_API_KEY). Provides raw OHLCV,
-  cash dividends and split factors. https://www.tiingo.com/documentation/end-of-day
+* Prices come from one of two providers, chosen by PRICE_PROVIDER (default: Alpaca when its keys
+  are set, otherwise Tiingo). Both return the same structure: raw (as-traded) OHLCV plus cash
+  dividends and split ratios on their ex-dates, which the finance code adjusts itself.
+  - Alpaca Market Data, free plan (ALPACA_API_KEY_ID, ALPACA_API_SECRET_KEY): daily bars,
+    corporate actions and IEX snapshots, 200 requests/minute. https://docs.alpaca.markets/docs/about-market-data-api
+  - Tiingo end-of-day prices and IEX quotes, free tier (TIINGO_API_KEY), about 50 requests/hour.
+    https://www.tiingo.com/documentation/end-of-day
 
 All responses go through a persistent cache (database) plus a token-bucket rate limiter and
 retry with backoff on HTTP 429/5xx.
@@ -27,14 +32,16 @@ from .ratelimit import TokenBucket
 
 SEC_BUCKET = TokenBucket(8)        # stay under SEC's 10 req/s guidance
 TIINGO_BUCKET = TokenBucket(2)
+ALPACA_BUCKET = TokenBucket(3)     # Alpaca free plan: 200 requests/minute
 
 
 class DataUnavailable(Exception):
     """Raised when a provider cannot supply the requested data (unknown ticker, no key, ...)."""
 
-    def __init__(self, message: str, *, not_found: bool = False):
+    def __init__(self, message: str, *, not_found: bool = False, status: int | None = None):
         super().__init__(message)
         self.not_found = not_found
+        self.status = status
 
 
 log = logging.getLogger("capitallens.live")
@@ -43,11 +50,17 @@ STALE_MAX_SECONDS = 30 * 86400  # oldest cached copy served when a provider is u
 
 def _http_get_json(url: str, *, bucket: TokenBucket, headers: dict | None = None, params: dict | None = None,
                    cache_key: str, ttl: int) -> tuple[Any, str]:
+    return _cached(cache_key, ttl, lambda: _fetch_json(url, bucket=bucket, headers=headers, params=params,
+                                                       cache_key=cache_key))
+
+
+def _cached(cache_key: str, ttl: int, fetch) -> tuple[Any, str]:
+    """Fresh cache hit, else ``fetch()`` (which stores the result), else the last good copy."""
     cached = cache_get(cache_key, ttl)
     if cached is not None:
         return cached["data"], cached["fetched_at"]
     try:
-        return _fetch_json(url, bucket=bucket, headers=headers, params=params, cache_key=cache_key)
+        return fetch()
     except DataUnavailable as e:
         # Serve the last good copy rather than fail when a provider is down or rate-limited.
         # A 404 is a real answer, not an outage, so it is not masked.
@@ -59,7 +72,8 @@ def _http_get_json(url: str, *, bucket: TokenBucket, headers: dict | None = None
 
 
 def _fetch_json(url: str, *, bucket: TokenBucket, headers: dict | None, params: dict | None,
-                cache_key: str) -> tuple[Any, str]:
+                cache_key: str | None) -> tuple[Any, str]:
+    """One GET with rate limiting and retries. Stores the body under ``cache_key`` unless it is None."""
     delay = 1.0
     for attempt in range(4):
         bucket.acquire()
@@ -77,8 +91,10 @@ def _fetch_json(url: str, *, bucket: TokenBucket, headers: dict | None, params: 
             time.sleep(min(wait, 10)); delay *= 2
             continue
         if r.status_code >= 400:
-            raise DataUnavailable(f"Provider returned HTTP {r.status_code}.")
+            raise DataUnavailable(f"Provider returned HTTP {r.status_code}.", status=r.status_code)
         data = r.json()
+        if cache_key is None:
+            return data, dt.datetime.now(dt.UTC).isoformat()
         return data, cache_put(cache_key, data)
     raise DataUnavailable("Provider rate limit exceeded; try again shortly (responses are cached once fetched).")
 
@@ -384,6 +400,143 @@ def parse_tiingo(rows: list[dict], fetched: str) -> dict:
                        "url": "https://www.tiingo.com/"}}
 
 
+# ------------------------------------------------------------------------------ price provider choice
+PROVIDER_NAMES = {"alpaca": "Alpaca", "tiingo": "Tiingo"}
+NO_PRICE_KEY = ("Live prices need a free price-data key: ALPACA_API_KEY_ID and ALPACA_API_SECRET_KEY "
+                "(Alpaca), or TIINGO_API_KEY (Tiingo).")
+
+
+def _alpaca_keys() -> bool:
+    s = get_settings()
+    return bool(s.alpaca_api_key_id and s.alpaca_api_secret_key)
+
+
+def price_provider() -> str | None:
+    """'alpaca', 'tiingo', or None when the chosen provider has no key. PRICE_PROVIDER=auto prefers
+    Alpaca because its free plan allows 200 requests/minute against Tiingo's 50 per hour."""
+    s = get_settings()
+    choice = (s.price_provider or "auto").strip().lower()
+    if choice == "alpaca":
+        return "alpaca" if _alpaca_keys() else None
+    if choice == "tiingo":
+        return "tiingo" if s.tiingo_api_key else None
+    return "alpaca" if _alpaca_keys() else "tiingo" if s.tiingo_api_key else None
+
+
+def provider_name() -> str | None:
+    p = price_provider()
+    return PROVIDER_NAMES[p] if p else None
+
+
+def daily_prices(ticker: str, start: str = "2019-01-01") -> dict:
+    p = price_provider()
+    if p == "alpaca":
+        return alpaca_prices(ticker, start)
+    if p == "tiingo":
+        return tiingo_prices(ticker, start)
+    raise DataUnavailable(NO_PRICE_KEY)
+
+
+# ------------------------------------------------------------------------------ Alpaca
+def _alpaca_headers() -> dict:
+    s = get_settings()
+    return {"APCA-API-KEY-ID": s.alpaca_api_key_id or "", "APCA-API-SECRET-KEY": s.alpaca_api_secret_key or ""}
+
+
+def _alpaca_pages(path: str, params: dict) -> list[dict]:
+    """Every page of a paginated Alpaca endpoint (follows next_page_token)."""
+    pages, token = [], None
+    for _ in range(50):
+        q = {**params, **({"page_token": token} if token else {})}
+        data, _ = _fetch_json(f"{get_settings().alpaca_data_url}{path}", bucket=ALPACA_BUCKET,
+                              headers=_alpaca_headers(), params=q, cache_key=None)
+        pages.append(data)
+        token = data.get("next_page_token")
+        if not token:
+            return pages
+    raise DataUnavailable("Alpaca returned more pages than expected.")
+
+
+def alpaca_history_end(now: dt.datetime | None = None) -> str:
+    """Last date to request daily bars for. Today's bar is only complete well after the 16:00 ET close,
+    so before 18:00 ET the request stops at yesterday and the intraday quote supplies today. A date
+    (not a time) also keeps the request older than the 15-minute window the free plan cannot query."""
+    now = (now or dt.datetime.now(dt.UTC)).astimezone(NY)
+    day = now.date() if now.hour >= 18 else now.date() - dt.timedelta(days=1)
+    return day.isoformat()
+
+
+def alpaca_prices(ticker: str, start: str = "2019-01-01") -> dict:
+    if not _alpaca_keys():
+        raise DataUnavailable(NO_PRICE_KEY)
+    t = ticker.upper()
+    s = get_settings()
+    end = alpaca_history_end()
+
+    def fetch_bars() -> tuple[Any, str]:
+        feed = s.alpaca_history_feed
+        params = {"symbols": t, "timeframe": "1Day", "start": start, "end": end, "adjustment": "raw",
+                  "limit": 10000}
+        try:
+            pages = _alpaca_pages("/v2/stocks/bars", {**params, "feed": feed})
+        except DataUnavailable as e:
+            if feed == "iex" or e.status not in (403, 422):
+                raise
+            feed = "iex"  # the account's plan does not cover the consolidated feed
+            pages = _alpaca_pages("/v2/stocks/bars", {**params, "feed": feed})
+        bars = [b for page in pages for b in (page.get("bars") or {}).get(t, [])]
+        payload = {"bars": bars, "feed": feed}
+        return payload, cache_put(f"alpaca:bars:{t}:{start}", payload)
+
+    def fetch_actions() -> tuple[Any, str]:
+        pages = _alpaca_pages("/v1/corporate-actions", {
+            "symbols": t, "types": "cash_dividend,forward_split,reverse_split", "start": start,
+            "end": dt.date.today().isoformat(), "limit": 1000})
+        merged: dict[str, list] = {}
+        for page in pages:
+            for kind, rows in (page.get("corporate_actions") or {}).items():
+                merged.setdefault(kind, []).extend(rows)
+        return merged, cache_put(f"alpaca:actions:{t}:{start}", merged)
+
+    ttl = s.live_history_ttl_seconds
+    bars, fetched = _cached(f"alpaca:bars:{t}:{start}", ttl, fetch_bars)
+    actions, _ = _cached(f"alpaca:actions:{t}:{start}", ttl, fetch_actions)
+    return parse_alpaca(bars["bars"], actions, fetched, feed=bars.get("feed", "sip"), ticker=t)
+
+
+def parse_alpaca(bars: list[dict], actions: dict, fetched: str, *, feed: str = "sip", ticker: str = "") -> dict:
+    """Alpaca raw daily bars and corporate actions -> the same structure as ``parse_tiingo``.
+
+    Split ratio = new_rate / old_rate on the ex-date (a 4-for-1 split is 4.0, a 1-for-10 reverse split
+    0.1), matching Tiingo's splitFactor. Cash dividends are per share as traded on the ex-date; two
+    on the same date (a regular and a special dividend) are added together."""
+    if not bars:
+        raise DataUnavailable(f"No price history returned{f' for {ticker}' if ticker else ''}.")
+    df = pd.DataFrame(bars).rename(columns={"o": "open", "h": "high", "l": "low", "c": "close", "v": "volume"})
+    # Daily bars are stamped at midnight New York time (04:00 or 05:00 UTC); keep the trading date.
+    df["date"] = pd.to_datetime(df["t"], utc=True).dt.tz_convert(NY).dt.tz_localize(None).dt.normalize()
+    frame = df.set_index("date").sort_index()[["open", "high", "low", "close", "volume"]].astype(float)
+    frame = frame[~frame.index.duplicated(keep="last")]
+
+    def series(rows: list[dict], value) -> pd.Series:
+        if not rows:
+            return pd.Series(dtype=float)
+        out = pd.Series([float(value(r)) for r in rows], index=pd.to_datetime([r["ex_date"] for r in rows]))
+        return out.groupby(level=0).sum().sort_index()
+
+    dividends = series(actions.get("cash_dividends", []), lambda r: r["rate"])
+    ratios: dict[pd.Timestamp, float] = {}
+    for r in actions.get("forward_splits", []) + actions.get("reverse_splits", []):
+        d = pd.Timestamp(r["ex_date"])
+        ratios[d] = ratios.get(d, 1.0) * float(r["new_rate"]) / float(r["old_rate"])  # ratios multiply
+    splits = pd.Series(ratios, dtype=float).sort_index()
+    label = "consolidated (SIP)" if feed == "sip" else "IEX exchange only"
+    return {"frame": frame, "dividends": dividends, "splits": splits,
+            "source": {"name": "Alpaca daily bars", "kind": "live", "retrieved_at": fetched,
+                       "url": "https://alpaca.markets/data",
+                       "note": f"Daily bars from the {label} feed; dividends and splits from Alpaca corporate actions."}}
+
+
 # ------------------------------------------------------------------------------ intraday quotes
 NY = ZoneInfo("America/New_York")
 _tracked: set[str] = set()
@@ -406,37 +559,75 @@ def track(tickers: list[str]) -> None:
 
 
 def iex_quotes(tickers: list[str]) -> dict[str, dict]:
-    """Latest intraday quote per ticker from Tiingo IEX (free tier: IEX-exchange last sale).
+    """Latest intraday quote per ticker from the price provider's IEX feed (free tiers of both Alpaca
+    and Tiingo: IEX-exchange last sale).
 
     Every tracked ticker is refreshed in a single request at most once per
     ``live_quote_ttl_seconds``, so the request count does not grow with the number of tickers.
     Returns {} when there is no key, outside market hours, or when the endpoint fails; callers then
     fall back to end-of-day prices."""
     s = get_settings()
-    if not s.tiingo_api_key or not tickers:
+    provider = price_provider()
+    if not provider or not tickers:
         return {}
     track(tickers)
     want = [t.upper() for t in tickers]
+    batch_key = "iex:batch" if provider == "tiingo" else "alpaca:quotes"
     with _quote_lock:
-        entry = cache_get("iex:batch", STALE_MAX_SECONDS)
+        entry = cache_get(batch_key, STALE_MAX_SECONDS)
         quotes = entry["data"]["quotes"] if entry else {}
         asked = set(entry["data"].get("asked", [])) if entry else set()
-        age_ok = cache_get("iex:batch", s.live_quote_ttl_seconds) is not None
+        age_ok = cache_get(batch_key, s.live_quote_ttl_seconds) is not None
         missing = any(t not in asked for t in want)  # never requested (absent from IEX is fine)
         # Refresh when a ticker was never fetched, or when the copy is older than the TTL while the
         # market is open. Outside market hours the last quote stays valid, which saves requests.
         if missing or (not age_ok and market_session()["open"]):
             try:
-                rows, _ = _fetch_json(f"{s.tiingo_base_url}/iex/", bucket=TIINGO_BUCKET,
-                                      headers={"Authorization": f"Token {s.tiingo_api_key}"},
-                                      params={"tickers": ",".join(sorted(_tracked))}, cache_key="iex:raw")
-                quotes = {q["ticker"].upper(): _parse_iex(q) for q in rows if q.get("ticker")}
+                quotes = _fetch_quotes(provider, sorted(_tracked))
                 payload = {"quotes": quotes, "asked": sorted(_tracked)}
-                entry = {"data": payload, "fetched_at": cache_put("iex:batch", payload)}
+                entry = {"data": payload, "fetched_at": cache_put(batch_key, payload)}
             except DataUnavailable as e:
                 log.warning("Intraday quotes unavailable, using last copy: %s", e)
     fetched = entry["fetched_at"] if entry else None
     return {t: {**quotes[t], "fetched_at": fetched} for t in want if t in quotes}
+
+
+def _fetch_quotes(provider: str, tickers: list[str]) -> dict[str, dict]:
+    s = get_settings()
+    if provider == "alpaca":
+        snaps, _ = _fetch_json(f"{s.alpaca_data_url}/v2/stocks/snapshots", bucket=ALPACA_BUCKET,
+                               headers=_alpaca_headers(), params={"symbols": ",".join(tickers), "feed": "iex"},
+                               cache_key=None)
+        parsed = {t.upper(): parse_alpaca_snapshot(v) for t, v in (snaps or {}).items() if v}
+        return {t: q for t, q in parsed.items() if q["last"] is not None}
+    rows, _ = _fetch_json(f"{s.tiingo_base_url}/iex/", bucket=TIINGO_BUCKET,
+                          headers={"Authorization": f"Token {s.tiingo_api_key}"},
+                          params={"tickers": ",".join(tickers)}, cache_key="iex:raw")
+    return {q["ticker"].upper(): _parse_iex(q) for q in rows if q.get("ticker")}
+
+
+def parse_alpaca_snapshot(snap: dict) -> dict:
+    """An Alpaca IEX snapshot -> the quote structure used by ``overlay_quote``.
+
+    The latest trade is used when it printed during the regular session. An after-hours print is not a
+    closing price, so after 16:00 ET the session's IEX daily bar close is used instead, stamped at the
+    close. A pre-market print is ignored (last = None): the history already ends at the prior close."""
+    trade, day = snap.get("latestTrade") or {}, snap.get("dailyBar") or {}
+    prev = snap.get("prevDailyBar") or {}
+    out = {"last": None, "prev_close": None if prev.get("c") is None else float(prev["c"]),
+           "open": day.get("o"), "high": day.get("h"), "low": day.get("l"), "volume": day.get("v"),
+           "timestamp": None, "label": "Alpaca IEX intraday"}
+    if trade.get("p") is None or not trade.get("t"):
+        return out
+    ts = pd.Timestamp(trade["t"]).tz_convert(NY)
+    open_t, close_t = ts.replace(hour=9, minute=30, second=0, microsecond=0, nanosecond=0), \
+        ts.replace(hour=16, minute=0, second=0, microsecond=0, nanosecond=0)
+    bar_day = pd.Timestamp(day["t"]).tz_convert(NY).date() if day.get("t") else None
+    if open_t <= ts < close_t:
+        out.update(last=float(trade["p"]), timestamp=ts.isoformat())
+    elif ts >= close_t and bar_day == ts.date() and day.get("c") is not None:
+        out.update(last=float(day["c"]), timestamp=close_t.isoformat())
+    return out
 
 
 def _parse_iex(q: dict) -> dict:
@@ -467,7 +658,7 @@ def overlay_quote(p: dict, q: dict | None) -> dict:
         o = float(q["open"]) if q.get("open") else last
         f.loc[day] = [o, max(float(q.get("high") or last), last, o), min(float(q.get("low") or last), last, o),
                       last, float(q.get("volume") or 0)]
-    src = {**p["source"], "name": f"{p['source']['name']} + Tiingo IEX intraday",
+    src = {**p["source"], "name": f"{p['source']['name']} + {q.get('label') or 'Tiingo IEX intraday'}",
            "quote_time": ts.isoformat(), "retrieved_at": q.get("fetched_at") or p["source"].get("retrieved_at"),
            "note": "Latest bar uses the IEX last sale (intraday, may differ from the consolidated close)."}
     return {**p, "frame": f.sort_index(), "source": src}
