@@ -58,16 +58,16 @@ The beta comes from two years of daily returns (raw 1.063, R² 0.26), Blume-adju
 
 ### Base-case DCF
 
-Every default is derived from NVTK's statements: growth starts at its 3-year average of 12% and fades to 6%, the operating margin is held at its 3-year average of 31%, D&A is 4.0% and capex 3.5% of revenue, working capital absorbs 11.7% of each new dollar of revenue, and tax is the 19% effective rate. The year-by-year build is in the [walkthrough](walkthrough.md#the-free-cash-flow-build-financedcfpy).
+Every default is derived from NVTK's statements: growth starts at its 3-year average of 12% and fades to 6%, the operating margin is held at its 3-year average of 31%, D&A is 4.0% and capex 3.5% of revenue, working capital absorbs 11.5% of each new dollar of revenue (its average share of revenue on the balance sheet), and tax is the 19% effective rate. The year-by-year build is in the [walkthrough](walkthrough.md#the-free-cash-flow-build-financedcfpy).
 
 | Step | USD millions |
 |---|---:|
-| Sum of PV of free cash flow, FY2026-FY2030 | 18,965 |
-| PV of terminal value (2.5% perpetual growth) | 53,203 |
-| Enterprise value | 72,169 |
+| Sum of PV of free cash flow, FY2026-FY2030 | 18,981 |
+| PV of terminal value (2.5% perpetual growth) | 53,234 |
+| Enterprise value | 72,215 |
 | + Net cash | 7,224 |
-| Equity value | 79,393 |
-| ÷ 572.72 m diluted shares | **$138.62 per share** |
+| Equity value | 79,439 |
+| ÷ 572.72 m diluted shares | **$138.71 per share** |
 | vs price $209.53 | **-33.8%** |
 
 Terminal value is 73.7% of enterprise value, which is normal for a company still growing near 10%.
@@ -76,12 +76,12 @@ Terminal value is 73.7% of enterprise value, which is normal for a company still
 
 | Check | Result | What it means |
 |---|---|---|
-| Mid-year convention | $144.54 | Cash arrives through the year; worth about 4% more, still far below the price |
-| Exit-multiple method at today's 20.6x | $232.03 | Close to the price, but the cross-check says 20.6x implies 5.9% growth forever |
+| Mid-year convention | $144.63 | Cash arrives through the year; worth about 4% more, still far below the price |
+| Exit-multiple method at today's 20.6x | $232.06 | Close to the price, but the cross-check says 20.6x implies 5.9% growth forever |
 | Perpetuity method's implied exit multiple | 10.3x | What the base case would sell for at the end of FY2030 |
 | Sensitivity: WACC 8.6% to 10.6%, g 1.5% to 3.5% | $113 to $183 | Not one of the 25 cells reaches the price |
-| Bear / base / bull | $94.82 / $138.62 / $185.01 | Even the bull case (growth +3 pp, margin +2 pp, WACC -0.5 pp) is 12% below the price |
-| Probability-weighted (25/50/25) | $139.27 | |
+| Bear / base / bull | $94.85 / $138.71 / $185.15 | Even the bull case (growth +3 pp, margin +2 pp, WACC -0.5 pp) is 12% below the price |
+| Probability-weighted (25/50/25) | $139.35 | |
 
 The two terminal methods disagree by almost $100 a share, and that gap is the most useful finding so far. Valuing NVTK at today's multiple in five years means assuming the market will still pay 20.6x EBITDA once growth has slowed to 6%. The perpetuity method says a business growing 2.5% forever at a 9.6% cost of capital is worth about 10x EBITDA.
 
@@ -130,7 +130,7 @@ The DCF projects free cash flow directly. The three-statement model builds the f
 - **It balances.** Assets equal liabilities plus equity in every year (largest error 0.00000000001), and the cash flow statement reconciles to the change in cash. Interest is charged on average balances, so interest and cash depend on each other; the model solves this by iteration and converges in 7 passes each year. No revolver draw is needed.
 - **Buybacks shrink the share count** from 572.7 m to 510.2 m, which is why EPS grows faster (12% a year) than net income (9% a year).
 - **Cash keeps piling up** to $32B by FY2030, because free cash flow exceeds the buybacks. That supports the earlier point about ROE: returns on equity will keep falling mechanically unless the cash is returned or invested.
-- **It agrees with the DCF.** Sending the model's cash flows to the DCF page gives **$138.73**, against $138.62 from the DCF's own defaults. The $0.11 difference comes from working capital: the three-statement model schedules it in days of receivables and payables, while the DCF uses a percentage of incremental revenue. The year-by-year free cash flows differ by at most 0.07%.
+- **It agrees with the DCF.** Sending the model's cash flows to the DCF page gives **$138.73**, against $138.71 from the DCF's own defaults. The $0.02 difference comes from working capital: the three-statement model schedules it in days of receivables and payables, while the DCF applies one average percentage to incremental revenue. Both are measured from the balance sheet, so the year-by-year free cash flows differ by at most 0.03%.
 
 ---
 
@@ -140,9 +140,9 @@ The DCF projects free cash flow directly. The three-statement model builds the f
 
 The assistant writes a full research report from the retrieved data alone. The public demo uses the rule-based analyst, so no API key is needed. The report opens:
 
-> Novatek Software is an application software company in the Information Technology sector [S1]. The base-case DCF implies $138.62 per share (-33.8% vs the current price) [S8], and peer multiples imply $188.75 [S9].
+> Novatek Software is an application software company in the Information Technology sector [S1]. The base-case DCF implies $138.71 per share (-33.8% vs the current price) [S8], and peer multiples imply $188.75 [S9].
 
-Every figure carries a citation, and the grounding check reports **118 of 118 numbers matched their cited source**. Under *Show where each number was found*, each number is listed with the exact field it matched: $138.62 is `S8 · value_per_share`, $15.2B is `S2 · revenue[2025]`, 79.6% is `S5 · gross_margin[2025]`, and so on.
+Every figure carries a citation, and the grounding check reports **118 of 118 numbers matched their cited source**. Under *Show where each number was found*, each number is listed with the exact field it matched: $138.71 is `S8 · value_per_share`, $15.2B is `S2 · revenue[2025]`, 79.6% is `S5 · gross_margin[2025]`, and so on.
 
 **What the check would catch.** These are real examples from the [evaluation](grounding-evaluation.md):
 
@@ -187,9 +187,9 @@ Change WACC in cell B9 and the whole valuation recalculates in Excel. A test rec
 
 | Lens | Value per share | vs $209.53 |
 |---|---:|---:|
-| DCF, base case | $138.62 | -33.8% |
-| DCF, probability-weighted scenarios | $139.27 | -33.5% |
-| DCF, exit multiple at today's 20.6x | $232.03 | +10.7% |
+| DCF, base case | $138.71 | -33.8% |
+| DCF, probability-weighted scenarios | $139.35 | -33.5% |
+| DCF, exit multiple at today's 20.6x | $232.06 | +10.8% |
 | Comparables, blended | $188.75 | -9.9% |
 | **Reverse DCF** | **21.9% growth required** | vs 9.0% in the base case and 11% last year |
 

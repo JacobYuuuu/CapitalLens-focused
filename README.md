@@ -48,7 +48,7 @@ Code: [`finance/fpa.py`](backend/app/finance/fpa.py), [`fpa_workspace.py`](backe
 
 Open the [live demo](https://capitallens-focused.onrender.com) or run it locally (below). The demo data is dated **2026-12-18**. The first visit shows a three-step tour, which you can skip.
 
-1. **DCF Valuation** (NVTK): the defaults value NVTK at **$138.62 against a $209.53 price**. Click *Unlevered free cash flow* to see each year's formula. Raise *Terminal growth* and watch the value, the sensitivity grids and the reverse DCF update. The reverse DCF card shows the market is pricing in 21.9% annual growth.
+1. **DCF Valuation** (NVTK): the defaults value NVTK at **$138.71 against a $209.53 price**. Click *Unlevered free cash flow* to see each year's formula. Raise *Terminal growth* and watch the value, the sensitivity grids and the reverse DCF update. The reverse DCF card shows the market is pricing in 21.9% annual growth.
 2. **AI Analyst**: run *Equity research report*. The chip at the top reports how many numbers matched their cited source. *Show where each number was found* lists the source and field behind each one.
 3. **FP&A Workspace** (fictional Lumen Ridge Software): year to date, operating profit is **529 ($000) behind budget**, and the waterfall shows hosting costs are the main cause. Click any variance row for its arithmetic. The *Volume and rate* card shows subscription revenue beat budget with fewer customer-months than planned, because ARPU was higher.
 4. **Reports**: download the NVTK PDF and Excel workbook. On the Excel *DCF* sheet, change a blue input and the valuation recalculates.
@@ -147,6 +147,7 @@ These are choices, not errors. Each is stated in the UI and tested.
 | Beta | 2-year daily OLS, Blume-adjusted | Raw beta, weekly or monthly returns, industry beta |
 | Stock-based compensation | A real cost (not added back) | Added back to FCF, with dilution counted in shares |
 | Default exit multiple | Current EV / latest reported EBITDA, bounded to [6x, 30x] | Peer median or a long-run sector multiple |
+| Default working capital | Operating NWC / revenue (3-year average) applied to new revenue; floored at 0% | Each item in days, or the negative ratio kept |
 | Volume/rate joint term | Inside the rate effect | Shown separately or inside volume |
 | ARPU | Revenue per customer-month, customers averaged over each month | Revenue per period-end customer |
 | Materiality | 5% of budget and 0.5% of budgeted revenue | A single percentage or absolute threshold |
@@ -157,7 +158,7 @@ These are choices, not errors. Each is stated in the UI and tested.
 
 | Suite | Count | Covers |
 |---|---:|---|
-| Backend `pytest` | 391 | Formulas against hand calculations and textbook cases, edge cases, every API route, Excel and PDF parity with the engine, account isolation, the grounding check and its evaluation |
+| Backend `pytest` | 394 | Formulas against hand calculations and textbook cases, edge cases, every API route, Excel and PDF parity with the engine, account isolation, the grounding check and its evaluation |
 | Frontend `vitest` | 52 | Formatters, inputs, live recalculation, request sharing, citations rendering, glossary, shortcuts |
 | Playwright smoke test | 1 | Loads the dashboard, opens the DCF, changes an input, checks that the value updates, and fails on any server error |
 

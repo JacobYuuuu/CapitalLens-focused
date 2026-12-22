@@ -103,22 +103,22 @@ dNWC_t    = (Revenue_t - Revenue_{t-1}) x NWC % of incremental revenue
 PV_t      = UFCF_t / (1 + WACC)^t
 ```
 
-NVTK by hand (USD millions; base revenue 15,233.4, margin 31%, tax 19%, D&A 4.0%, CapEx 3.5%, NWC 11.7% of incremental revenue, WACC 9.61%):
+NVTK by hand (USD millions; base revenue 15,233.4, margin 31%, tax 19%, D&A 4.0%, CapEx 3.5%, NWC 11.5% of incremental revenue, WACC 9.61%):
 
 | Year | Growth | Revenue | EBIT | NOPAT | + D&A | - CapEx | - dNWC | UFCF | Discount factor | PV |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| FY2026 | 12.0% | 17,061.4 | 5,289.0 | 4,284.1 | 682.5 | 597.1 | 214.3 | 4,155.2 | 0.9123 | 3,790.8 |
-| FY2027 | 10.5% | 18,852.8 | 5,844.4 | 4,733.9 | 754.1 | 659.8 | 210.0 | 4,618.2 | 0.8323 | 3,843.8 |
-| FY2028 | 9.0% | 20,549.6 | 6,370.4 | 5,160.0 | 822.0 | 719.2 | 198.9 | 5,063.9 | 0.7593 | 3,845.1 |
-| FY2029 | 7.5% | 22,090.8 | 6,848.1 | 5,547.0 | 883.6 | 773.2 | 180.7 | 5,476.8 | 0.6927 | 3,793.9 |
-| FY2030 | 6.0% | 23,416.3 | 7,259.0 | 5,879.8 | 936.7 | 819.6 | 155.4 | 5,841.5 | 0.6320 | 3,691.7 |
-| | | | | | | | | | **Sum of PVs** | **18,965.3** |
+| FY2026 | 12.0% | 17,061.4 | 5,289.0 | 4,284.1 | 682.5 | 597.1 | 209.6 | 4,159.8 | 0.9123 | 3,795.0 |
+| FY2027 | 10.5% | 18,852.8 | 5,844.4 | 4,733.9 | 754.1 | 659.8 | 205.5 | 4,622.8 | 0.8323 | 3,847.5 |
+| FY2028 | 9.0% | 20,549.6 | 6,370.4 | 5,160.0 | 822.0 | 719.2 | 194.6 | 5,068.2 | 0.7593 | 3,848.3 |
+| FY2029 | 7.5% | 22,090.8 | 6,848.1 | 5,547.0 | 883.6 | 773.2 | 176.8 | 5,480.7 | 0.6927 | 3,796.6 |
+| FY2030 | 6.0% | 23,416.3 | 7,259.0 | 5,879.8 | 936.7 | 819.6 | 152.0 | 5,844.9 | 0.6320 | 3,693.9 |
+| | | | | | | | | | **Sum of PVs** | **18,981.3** |
 
 I recomputed this table in plain Python, separately from the engine, and it matches to the cent.
 
 **Why unlevered?** Unlevered free cash flow is the cash available to all capital providers before any financing. It pairs with WACC (the blended cost of all capital) and gives enterprise value. Levered FCF pairs with the cost of equity and gives equity value directly. Mixing the two is a classic error.
 
-**Why is working capital tied to incremental revenue?** A growing company ties up more cash in receivables and inventory as sales grow. Modelling dNWC as a share of the *change* in revenue means a company that stops growing stops investing in working capital, which is the right long-run behavior. A share of the revenue *level* would not do that.
+**Why is working capital tied to incremental revenue?** A growing company ties up more cash in receivables and inventory as sales grow. Modelling dNWC as a share of the *change* in revenue means a company that stops growing stops investing in working capital, which is the right long-run behavior. The default percentage itself is measured as working capital over the revenue *level* (below): if that ratio holds, each new dollar of revenue needs that many cents.
 
 ### Terminal value: two methods, always both
 
@@ -131,11 +131,11 @@ For NVTK (g = 2.5%, exit multiple 20.6x):
 
 | | Perpetuity growth | Exit multiple |
 |---|---:|---:|
-| Terminal value | 5,841.5 x 1.025 / (0.0961 - 0.025) = 84,185 | 8,195.7 x 20.6 = 168,831 |
-| PV of TV (/ 1.0961^5) | 53,203 | 106,703 |
-| Enterprise value | 18,965 + 53,203 = 72,169 | 125,668 |
-| + net cash 7,224 → equity | 79,393 | 132,892 |
-| ÷ 572.72 m shares → **value per share** | **$138.62** | **$232.03** |
+| Terminal value | 5,844.9 x 1.025 / (0.0961 - 0.025) = 84,234 | 8,195.7 x 20.6 = 168,831 |
+| PV of TV (/ 1.0961^5) | 53,234 | 106,698 |
+| Enterprise value | 18,981 + 53,234 = 72,215 | 125,679 |
+| + net cash 7,224 → equity | 79,439 | 132,903 |
+| ÷ 572.72 m shares → **value per share** | **$138.71** | **$232.06** |
 | Cross-check | implies a 10.3x exit multiple | implies 5.9% perpetual growth |
 
 **Why show both?** Each one checks the other. Here the perpetuity method at 2.5% growth implies selling the company at 10.3x EBITDA, while today's 20.6x multiple implies the company grows 5.9% a year forever, faster than the economy. The gap shows the market multiple is pricing in much more growth than the base case. That is the same message the reverse DCF gives, from a different direction.
@@ -155,7 +155,7 @@ The subtle part is the terminal value:
 
 This is how Wall Street Prep, Breaking Into Wall Street and FE Training teach it. A minority of models discount the exit value at N - 0.5 too, so it is listed as a convention.
 
-**This was a bug I found and fixed.** The engine used to discount the perpetuity TV at N even with the mid-year convention on. That understated NVTK by 3.1%: **$140.18 before, $144.54 after**. Two tests prove it: `test_mid_year_perpetuity_value_is_discounted_from_n_minus_half` checks a hand-calculated example, and `test_terminal_methods_agree_when_the_multiple_is_the_implied_one` shows that with the exit multiple set to the one the perpetuity value implies, both methods give the same answer with or without the mid-year convention. That only holds if each terminal value is discounted from the right date.
+**This was a bug I found and fixed.** The engine used to discount the perpetuity TV at N even with the mid-year convention on. That understated NVTK by 3.1%: **$140.26 before, $144.63 after** (with today's defaults). Two tests prove it: `test_mid_year_perpetuity_value_is_discounted_from_n_minus_half` checks a hand-calculated example, and `test_terminal_methods_agree_when_the_multiple_is_the_implied_one` shows that with the exit multiple set to the one the perpetuity value implies, both methods give the same answer with or without the mid-year convention. That only holds if each terminal value is discounted from the right date.
 
 ### Default assumptions: derived, not typed in
 
@@ -166,14 +166,16 @@ Every default comes from the company's own statements, and its rationale is show
 | Revenue growth | 3-year average growth, clipped to [-5%, 35%], fading linearly to max(2 x g, min(start, 6%)) | 12.0% fading to 6.0% |
 | EBIT margin | 3-year average; a loss-maker converges linearly to 10% | 31.0% |
 | D&A, CapEx | 3-year average share of revenue | 4.0%, 3.5% |
-| dNWC | Median of -(change in working capital) / (change in revenue) over 3 years | 11.7% |
+| dNWC | Operating NWC (receivables + inventory - payables - accrued) / revenue, 3-year average, floored at 0% | 11.5% |
 | Tax | 3-year effective rate, bounded to [10%, 30%] | 19.0% |
 | Exit multiple | Current EV / latest reported EBITDA, bounded to [6x, 30x] | 112,776 / 5,484 = 20.6x |
 | Terminal growth | 2.5%, a long-run nominal GDP-like rate | 2.5% |
 
 **Why fade growth?** Competition and size pull high growth rates down over time. A linear fade toward a mature rate is simple, transparent and easy to override.
 
-**Why a median for working capital?** Working-capital swings are noisy (one big receivable collection can flip the sign), and a median resists a single outlier year.
+**Why measure working capital from the balance sheet?** I changed this default after testing live mode on real companies. The old rule took the median of the cash-flow statement's working-capital change over the change in revenue. In live mode that line is a residual (operating cash flow - net income - D&A - stock comp), so it also carries deferred taxes and one-off payments, and Apple came out at 22.8% although its payables exceed its receivables and inventory. Damodaran's advice is to model non-cash working capital as a percent of revenue rather than extrapolate volatile yearly changes, so the default now averages operating working capital over revenue for three years. Cash and debt stay out because they are valued through net debt.
+
+**Why floor it at zero?** Negative working capital (Apple's is about -6% of revenue) means customers pay before suppliers are paid, so growth releases cash. Projecting that forever adds value that depends on the arrangement lasting, so the default follows Damodaran and uses 0%; the rationale says so, and an analyst who believes it will last can enter the negative number. On the demo data the change moves NVTK from $138.62 to $138.71 and brings the DCF within $0.02 of the three-statement model, which schedules working capital from the balance sheet too.
 
 ### Reverse DCF
 
@@ -203,7 +205,7 @@ When an input is invalid, the page dims the last good result and says above it t
 ### Sensitivity and scenarios
 
 - Two 5 x 5 grids: WACC ± 1 percentage point against terminal growth ± 1 pp, and against the exit multiple ± 2 turns.
-- Bear/base/bull scenarios shift growth, margin, WACC, g and the multiple. NVTK gives $94.82 / $138.62 / $185.01, and the probability-weighted value is 0.25 x 94.82 + 0.5 x 138.62 + 0.25 x 185.01 = $139.27.
+- Bear/base/bull scenarios shift growth, margin, WACC, g and the multiple. NVTK gives $94.85 / $138.71 / $185.15, and the probability-weighted value is 0.25 x 94.85 + 0.5 x 138.71 + 0.25 x 185.15 = $139.35.
 
 ---
 
@@ -226,7 +228,7 @@ Language models produce fluent, confident numbers that may be wrong. In a resear
 ### How the check works
 
 1. **Split the answer into claims:** sentences, bullets and table rows. A table row also counts the citations in the table's caption and its other rows, because tables are usually cited once.
-2. **Parse each number with its unit:** `%`, `pp`, `bps`, `x`, `$B`/`bn`/`billion`, `$M`/`million`, `$` alone, or none. Dates are masked first, so "2026-12-18" is not read as three numbers. Unitless years and small counts ("5 years", "1.") are skipped.
+2. **Parse each number with its unit:** `%`, `pp`, `bps`, `x`, `$B`/`bn`/`billion`, `$M`/`million`, `$` alone, or none. Dates are masked first, so "2026-12-18" is not read as three numbers. Unitless years and small counts ("5 years", "1.") are skipped, and so are registry codes such as "SIC 3571".
 3. **Convert to the sources' units.** Sources store ratios as decimals and amounts in USD millions, so "12.3%" becomes 0.123 and "$1.2B" becomes 1,200.
 4. **Set the tolerance from the precision written:** half a unit of the last digit. "12.3%" accepts 12.25% to 12.35%; "$15.2B" accepts 15,150 to 15,250. That is exactly the range of true values that round to what was written.
 5. **Match only within the cited sources.** If the number is found only in a different source, the status is *Wrong source*. If the claim cites nothing, it is *No citation*. If it is found nowhere, it is *Not in source*. When the same digits appear in the cited source with a different unit, the message says so ("check the unit").
@@ -388,6 +390,7 @@ None of these are errors. An interviewer may prefer the other choice, so know bo
 |---|---|---|---|
 | Mid-year, perpetuity TV | Discounted at N - 0.5 | At N | Matches the timing of the cash-flow stream the formula values |
 | Mid-year, exit TV | Discounted at N | At N - 0.5 | A sale happens at a point in time, the end of year N |
+| Working-capital default | Operating NWC / revenue (3-year average), floored at 0% | Each item in days; keep a negative ratio | Stable, observable, and does not bank cash from negative working capital forever |
 | Tax rate | 3-year effective, bounded to [10%, 30%] | Statutory marginal (about 21% federal plus state) | Reflects what the company actually pays; the WACC note shows the alternative |
 | Debt in WACC | Book value | Market value | Most debt does not trade; close to market when rates are stable |
 | Beta | 2-year daily OLS, Blume-adjusted | Raw, weekly or monthly, or an industry (bottom-up) beta | Standard, reproducible from the price data |
@@ -407,8 +410,10 @@ Each fix has a regression test that fails on the old code.
 
 | Area | Error | Effect | Fix |
 |---|---|---|---|
-| DCF | With the mid-year convention, the perpetuity TV was discounted N years, not N - 0.5 | NVTK understated by 3.1% ($140.18 vs $144.54) | Discount at N - 0.5 for the perpetuity method only; the Excel export follows |
+| DCF | With the mid-year convention, the perpetuity TV was discounted N years, not N - 0.5 | NVTK understated by 3.1% ($140.26 vs $144.63 with today's defaults) | Discount at N - 0.5 for the perpetuity method only; the Excel export follows |
 | DCF | The default exit multiple was labelled "current trading EV/EBITDA" but divided by last year's revenue x the projected final-year margin | For a loss-maker, a 10% margin it has never earned; the label did not match the number | Operating income + D&A from the latest filing |
+| DCF | The working-capital default came from the cash-flow statement's working-capital line, which in live mode is a residual carrying deferred taxes and one-off items | Apple's default was 22.8% of new revenue although its working capital is negative | Operating NWC / revenue from the balance sheet, 3-year average, floored at 0% (AAPL 0%, NVTK 11.7% → 11.5%) |
+| AI grounding | On live data, the industry code in "SIC 3571: Electronic Computers" was checked as a figure | A false "Not in source" on every real company's report | SIC, NAICS and CIK codes are masked like dates |
 | DCF | Working-capital default for filers with fewer than three years of history | A negative index wrapped around and compared the last year with the first; a missing revenue year crashed | Starts at the second year and skips missing values |
 | AI analyst | A 3-year operating-margin change was printed in % | A 2.0 pp change read as a 2.0% change | Printed in pp |
 | AI grounding | The check accepted about 80% of invented numbers | False reassurance in the UI | Rebuilt as described above |
@@ -450,3 +455,4 @@ Answer each out loud in under a minute.
 14. What is the mix effect in personnel cost?
 15. How do you choose a forecasting method? Why did run-rate do worst here?
 16. Tell me about a bug you found in your own financial code. *(The mid-year terminal value: what it was, how you proved it, the 3.1% impact.)*
+17. Why did the working-capital default change after you tried real data, and why floor it at zero?
