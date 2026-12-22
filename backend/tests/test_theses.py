@@ -39,7 +39,7 @@ def test_example_thesis_is_seeded(client):
     ex = next(t for t in lst if t["ticker"] == "NVTK" and "example" in t["title"])
     d = client.get(f"/api/theses/{ex['id']}").json()
     dcf_snap = d["content"]["imports"]["dcf"]
-    assert dcf_snap["value_per_share"] == pytest.approx(138.62, abs=0.01)   # the DCF page's default value
+    assert dcf_snap["value_per_share"] == pytest.approx(138.71, abs=0.01)   # the DCF page's default value
     assert d["weighted"]["value"] is not None and d["history"][0]["version"] == 1
 
 

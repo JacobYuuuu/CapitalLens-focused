@@ -395,6 +395,43 @@ def _ratios(nums, dens, sign: float = 1.0) -> list[float]:
 HISTORICAL_GROWTH_BOUNDS = (-0.05, 0.35)   # starting growth is the 3-year average, clipped to this range
 
 
+NWC_ITEMS = "receivables + inventory - payables - accrued liabilities"
+
+
+def _operating_nwc_ratios(bal: dict, rev: list, n_years: int = 3) -> list[float]:
+    """Operating working capital as a share of revenue for each of the last n_years, from the balance sheet.
+
+    Operating NWC = receivables + inventory - accounts payable - accrued liabilities. Cash, marketable
+    securities and debt are left out: they are financing items, valued through net debt. The cash-flow
+    statement's working-capital line is not used, because year-to-year changes are volatile and, in live
+    mode, that line is derived as a residual that also carries deferred taxes and one-off items."""
+    def item(k: str, i: int) -> float | None:
+        v = bal.get(k)
+        return v[i] if v and i < len(v) else None
+    out = []
+    for i in range(max(0, len(rev) - n_years), len(rev)):
+        ar, ap = item("receivables", i), item("accounts_payable", i)
+        if not rev[i] or rev[i] <= 0 or (ar is None and ap is None):
+            continue           # a year without revenue or without either core item says nothing
+        nwc = (ar or 0) + (item("inventory", i) or 0) - (ap or 0) - (item("accrued_liabilities", i) or 0)
+        out.append(nwc / rev[i])
+    return out
+
+
+def _nwc_rationale(avg: float | None, pct: float, n: int) -> str:
+    if avg is None:
+        return "Receivables and payables are not reported in the filings; 5.0% of revenue assumed - review this input."
+    base = (f"Operating working capital ({NWC_ITEMS}) averaged {avg:.1%} of revenue over the last {n} year{'s' if n != 1 else ''}, "
+            f"so each $1 of new revenue ties up {pct * 100:.1f} cents.")
+    if avg < 0:
+        return (f"Operating working capital ({NWC_ITEMS}) averaged {avg:.1%} of revenue over the last {n} year{'s' if n != 1 else ''}. "
+                "Set to 0% rather than assuming growth releases cash indefinitely (Damodaran's convention); "
+                "enter a negative value to model it.")
+    if pct < avg:
+        return base.replace(f"ties up {pct * 100:.1f} cents.", f"would tie up {avg * 100:.1f} cents; bounded to {pct:.0%}.")
+    return base
+
+
 def default_assumptions(fin: dict, price: float, shares: float, wacc: float, years: int = 5,
                         terminal_growth: float = 0.025) -> tuple[DCFAssumptions, dict]:
     """Derive starting assumptions from reported history. Every default is computed from the
@@ -420,16 +457,11 @@ def default_assumptions(fin: dict, price: float, shares: float, wacc: float, yea
     capex_hist = _ratios(capex[last3], rev[last3], -1.0)
     capex_pct = _clip(float(np.mean(capex_hist)), 0.0, 0.4) if capex_hist else 0.04
 
-    wc = cf.get("change_in_working_capital")
-    nwc_vals = []
-    if wc:
-        for i in range(max(1, len(rev) - 3), len(rev)):
-            if rev[i] is None or rev[i - 1] is None or wc[i] is None:
-                continue
-            d_rev = rev[i] - rev[i - 1]
-            if abs(d_rev) > 1e-9:
-                nwc_vals.append(-wc[i] / d_rev)
-    nwc_pct = _clip(float(np.median(nwc_vals)) if nwc_vals else 0.05, -0.2, 0.4)
+    nwc_hist = _operating_nwc_ratios(bal, rev)
+    nwc_avg = float(np.mean(nwc_hist)) if nwc_hist else None
+    # Negative working capital (customers pay before suppliers are paid) would make every extra dollar
+    # of revenue release cash forever; following Damodaran, the default floors it at zero.
+    nwc_pct = _clip(nwc_avg, 0.0, 0.4) if nwc_avg is not None else 0.05
 
     taxes = [t / p for t, p in zip(inc.get("income_tax", [])[last3], inc.get("pretax_income", [])[last3]) if t is not None and p and p > 0]
     tax = _clip(float(np.mean(taxes)) if taxes else 0.21, 0.10, 0.30)
@@ -458,7 +490,7 @@ def default_assumptions(fin: dict, price: float, shares: float, wacc: float, yea
                    if da_hist else "D&A is not reported in the filings; 3.0% of revenue assumed - review this input."),
         "capex_pct": (f"3-year average capital expenditures / revenue ({capex_pct:.1%})." if capex_hist
                       else "Capital expenditures are not reported in the filings; 4.0% of revenue assumed - review this input."),
-        "nwc_pct": f"Median historical change in NWC per $ of revenue growth ({nwc_pct:.1%}).",
+        "nwc_pct": _nwc_rationale(nwc_avg, nwc_pct, len(nwc_hist)),
         "exit_multiple": (f"Current trading EV/EBITDA: EV {ev_now:,.0f} / FY{fin['fiscal_years'][-1]} EBITDA {ebitda_now:,.0f} = {raw_mult:.1f}x"
                           + (f", bounded to [6x, 30x] ({exit_mult:.1f}x)." if exit_mult != raw_mult else ".")
                           if raw_mult is not None else "EBITDA is not positive, so the current multiple is not meaningful; 15.0x assumed - review this input."),
