@@ -11,7 +11,9 @@ import { useApi } from "@/lib/hooks";
 
 const inputCls = "h-[32px] w-full rounded-[4px] border border-line bg-panel-2 px-2.5 text-[13px] outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/20";
 
-/** A new session or a deleted workspace changes everything the app has loaded, so start again from the dashboard. */
+/** A new session or a deleted workspace changes everything the app has loaded, so start again from the dashboard.
+ *  A full page load is deliberate: client navigation would keep cached data and localStorage-backed state. */
+// eslint-disable-next-line @next/next/no-location-assign-relative-destination
 const restart = () => { window.location.href = "/"; };
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
