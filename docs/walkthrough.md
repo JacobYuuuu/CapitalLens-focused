@@ -17,7 +17,7 @@ Contents:
 
 ## Architecture
 
-**One sentence:** a Next.js front end that does no financial math, a FastAPI back end whose financial logic is pure Python functions, and one data interface that serves either seeded demo data or live SEC and Tiingo data.
+**One sentence:** a Next.js front end that does no financial math, a FastAPI back end whose financial logic is pure Python functions, and one data interface that serves either seeded demo data or live SEC data with Alpaca or Tiingo prices.
 
 ```
 Browser (Next.js, React, TypeScript)
@@ -27,7 +27,7 @@ Next.js server  -- rewrite -->  FastAPI routes (main.py)
                          analysis.py (fetch data, call the engine)
                           /                 \
           finance/ (pure functions)     data/service.py
-          dcf, wacc, fpa, comps, ...     demo generator | SEC EDGAR + Tiingo
+          dcf, wacc, fpa, comps, ...     demo generator | SEC EDGAR + Alpaca/Tiingo
                           \
           ai/ (retrieve -> generate -> verify)    reports/ (PDF, Excel)
 ```
@@ -39,6 +39,7 @@ Next.js server  -- rewrite -->  FastAPI routes (main.py)
 - **Formulas travel with the numbers.** The engine returns strings such as `0.0420 + 1.042 x 0.0550 = 0.0993` next to each result, and the UI shows them when you click a line. That is the "show the arithmetic" behavior, and it lives in the engine, so it cannot drift from the calculation.
 - **Same-origin API.** The browser only ever calls `/api/...`, and the Next.js server forwards it to FastAPI. No CORS is needed in production and API keys never reach the browser. *Tradeoff:* the forwarding address (`API_URL`) is fixed when the front end is built.
 - **Demo and live data behind one interface.** `data/service.py` decides where data comes from. A peer set or portfolio cannot mix fictional and real companies. The demo generator is seeded, so every number in this document is reproducible and the tests are deterministic.
+- **Price providers are interchangeable.** Live prices come from Alpaca or Tiingo, and both are parsed into the same thing: raw as-traded daily bars, plus cash dividends and split ratios on their ex-dates. The finance code does its own split and dividend adjustment, so a 10-for-1 split or a special dividend is handled identically whichever provider supplied it. Alpaca is preferred because its free plan allows 200 requests a minute against Tiingo's 50 an hour, which decides whether a cold dashboard loads in seconds or stalls. *Tradeoff:* Alpaca's free live quote comes from the IEX exchange only, so a mid-day price can differ by a few cents from the full market; daily history uses the consolidated feed, and an after-hours print is never treated as a close.
 - **First-load requests are shared.** Several components on one page ask for the same data (the company profile, for example). `sharedGet` lets them share one request in flight and for two seconds after; any write clears it.
 - **Deployment is one container.** `deploy/Dockerfile` runs FastAPI on an internal port and Next.js on the public one. In public demo mode every visitor gets a private sandbox, the rule-based analyst is used, and no API keys are needed.
 
