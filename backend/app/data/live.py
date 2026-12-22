@@ -358,43 +358,6 @@ def _original_annual_facts(facts: dict, tag: str, instant: bool) -> dict[str, di
     return out
 
 
-def sec_pit_fundamentals(ticker: str) -> list[dict]:
-    """Point-in-time annual fundamentals: one record per fiscal year with the values as originally
-    filed and ``available`` = the filing date of the first 10-K that reported revenue for that year.
-    A backtest may use a record only on or after that date."""
-    t = ticker.upper()
-    m = sec_ticker_map().get(t)
-    if not m:
-        raise DataUnavailable(f"{t} was not found in the SEC EDGAR ticker list.")
-    cik = f"{m['cik']:010d}"
-    facts, _ = _http_get_json(f"{get_settings().sec_base_url}/api/xbrl/companyfacts/CIK{cik}.json",
-                              bucket=SEC_BUCKET, headers=_sec_headers(), cache_key=f"sec:facts:{cik}",
-                              ttl=get_settings().cache_ttl_seconds)
-    f = facts.get("facts", {})
-    by_line: dict[str, dict[str, dict]] = {}
-    for line, (stmt, instant) in PIT_LINES.items():
-        merged: dict[str, dict] = {}
-        for tag in TAGS[stmt][line]:
-            for end, fact in _original_annual_facts(f, tag, instant).items():
-                merged.setdefault(end, fact)          # first tag in priority order wins
-        by_line[line] = merged
-    records = []
-    for end, rev in sorted(by_line["revenue"].items()):
-        rec: dict[str, Any] = {"period_end": end, "fiscal_year": _fiscal_year(end), "available": rev["filed"], "accession": rev["accn"]}
-        for line in PIT_LINES:
-            fact = by_line[line].get(end)
-            if fact is None:
-                rec[line] = None
-                continue
-            v = float(fact["val"])
-            if line not in PER_SHARE:
-                v /= 1e6
-            rec[line] = -abs(v) if line in NEGATE else v
-        records.append(rec)
-    return records
-
-
-# ------------------------------------------------------------------------------ Tiingo
 def tiingo_prices(ticker: str, start: str = "2019-01-01") -> dict:
     key = get_settings().tiingo_api_key
     if not key:

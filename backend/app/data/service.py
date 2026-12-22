@@ -146,31 +146,6 @@ def financials(ticker: str) -> dict:
     return live.sec_financials(t)[0]
 
 
-DEMO_FILING_LAG_DAYS = 75
-
-
-def pit_fundamentals(ticker: str) -> list[dict]:
-    """Point-in-time annual fundamentals (see ``live.sec_pit_fundamentals``). Demo statements
-    are synthetic, so each demo fiscal year is treated as filed 75 days after its period end."""
-    t = ticker.upper()
-    if t in demo.SPEC_BY_TICKER:
-        fin = demo.financials(t)
-        inc, bal, cf = fin["income_statement"], fin["balance_sheet"], fin["cash_flow"]
-        out = []
-        for i, end in enumerate(fin["period_ends"]):
-            avail = (pd.Timestamp(end) + pd.Timedelta(days=DEMO_FILING_LAG_DAYS)).date().isoformat()
-            g = lambda d, k: d.get(k, [None] * (i + 1))[i]  # noqa: E731
-            out.append({"period_end": end, "fiscal_year": fin["fiscal_years"][i], "available": avail, "accession": None,
-                        "revenue": g(inc, "revenue"), "net_income": g(inc, "net_income"), "eps_diluted": g(inc, "eps_diluted"),
-                        "shares_diluted": g(inc, "shares_diluted"), "operating_income": g(inc, "operating_income"),
-                        "total_equity": g(bal, "total_equity"), "long_term_debt": g(bal, "long_term_debt"),
-                        "short_term_debt": g(bal, "short_term_debt"), "operating_cash_flow": g(cf, "operating_cash_flow"),
-                        "capital_expenditures": g(cf, "capital_expenditures")})
-        return out
-    _require_live(t)
-    return live.sec_pit_fundamentals(t)
-
-
 def prices(ticker: str) -> dict:
     t = ticker.upper()
     if demo.is_demo_ticker(t):

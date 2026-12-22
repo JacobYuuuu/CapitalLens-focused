@@ -8,7 +8,7 @@ import pandas as pd
 from .config import get_settings
 from .data import demo, service
 from .data.live import DataUnavailable
-from .finance import comps, dcf, montecarlo, portfolio
+from .finance import comps, dcf, portfolio
 from .finance.ratios import compute_ratios, total_debt, valuation_multiples
 from .finance.wacc import WaccInputs, compute_wacc
 
@@ -130,16 +130,3 @@ def analyze_portfolio(holdings: list[dict]) -> tuple[dict, str]:
     res["benchmark"] = {"ticker": bench, "name": demo.INDICES[bench]["name"] if bench in demo.INDICES else service.LIVE_INDEX_PROXIES.get(bench, bench)}
     res["is_demo"] = all(service.is_demo(t) for t in tickers)
     return res, bench
-
-
-def monte_carlo(holdings: list[dict], horizon_days: int, n_sims: int, method: str, lookback_years: float,
-                annual_return_override: float | None, annual_vol_override: float | None, seed: int | None,
-                initial_value: float | None = None) -> dict:
-    res, _ = analyze_portfolio(holdings)
-    rets = res["_daily_returns"]
-    rets = rets[rets.index > rets.index[-1] - pd.Timedelta(days=int(365 * lookback_years))]
-    value = initial_value or res["summary"]["total_value"]
-    out = montecarlo.simulate(rets, res["_weights"], value, horizon_days, n_sims, method, seed=seed,
-                              annual_return_override=annual_return_override, annual_vol_override=annual_vol_override)
-    out["is_demo"] = res["is_demo"]
-    return out

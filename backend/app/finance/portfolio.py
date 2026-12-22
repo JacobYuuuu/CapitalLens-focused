@@ -182,6 +182,4 @@ def analyze(holdings: list[Holding], data: dict[str, dict], benchmark: dict, sec
         "data_quality": {"forward_filled": {k: v["forward_filled"] for k, v in fill_report.items()},
                          "first_dates": {k: v["first_date"] for k, v in fill_report.items()},
                          "warnings": warnings},
-        "_daily_returns": tr_frame[tickers].pct_change(fill_method=None),
-        "_weights": {p["ticker"]: p["weight"] for p in positions},
     }

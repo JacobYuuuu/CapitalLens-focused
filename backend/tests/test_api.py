@@ -55,8 +55,6 @@ def test_portfolio_crud_analysis_and_monte_carlo(client):
     bad = client.post("/api/portfolios", json={"name": "x", "holdings": [
         {"ticker": "QNTV", "shares": 1, "purchase_price": 10, "purchase_date": "2021-01-04"}]})
     assert bad.status_code == 422 and "before the first available price" in bad.json()["detail"]
-    mc = client.post("/api/montecarlo", json={"holdings": pf["holdings"], "n_sims": 10000, "horizon_days": 252}).json()
-    assert mc["inputs"]["n_sims"] == 10000 and len(mc["risk"]) == 2
 
 
 def test_assistant_endpoint(client):
