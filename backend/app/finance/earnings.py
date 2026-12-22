@@ -14,7 +14,8 @@ percentage of the expected value. Both need at least four earlier year-over-year
 Price reaction. The reaction day is the first session that could trade on the news: the
 release date itself when results came out before the open or during the session, the next
 trading day when they came out after the close. The 1-day reaction is that day's total
-return; the 3-day window runs from the close before the reaction day to the close after it.
+return; the 3-day window is the event-study [-1, +1] window: the day before, the reaction day and the
+day after, measured from the close two sessions before the reaction day to the close after it.
 Excess reaction = stock return minus benchmark return over the same window.
 """
 from __future__ import annotations
