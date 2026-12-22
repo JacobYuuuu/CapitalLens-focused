@@ -14,7 +14,7 @@ import { usd } from "@/lib/format";
 interface Preset { id: string; name: string; description: string; filters: Filter[]; sort: { field: string; dir: "asc" | "desc" } }
 interface Strategy { name: string; filters: Filter[]; sort: { field: string; dir: "asc" | "desc" } }
 interface ScreenerOut {
-  rows: ScreenRow[]; skipped: { ticker: string; reason: string }[]; benchmark: string; is_demo: boolean;
+  rows: ScreenRow[]; skipped: { ticker: string; reason: string }[]; benchmark: string; is_demo: boolean; price_source?: string | null;
   universe: { name: string; tickers: string[]; description: string; survivorship_note: string };
   fields: ScreenField[]; presets: Preset[]; unavailable: Record<string, string>; generated_at: string;
 }
@@ -83,7 +83,7 @@ function Screener({ data }: { data: ScreenerOut }) {
 
   const exportCols = [{ key: "ticker", label: "Ticker" }, { key: "name", label: "Company" }, { key: "price", label: "Price", fmt: "money" },
     ...visible.map((k) => ({ key: k, label: byKey[k].label, fmt: byKey[k].fmt }))];
-  const note = `${data.universe.name}; ${kept.length} of ${data.rows.length} companies pass. Generated ${data.generated_at}. ${data.is_demo ? "DEMO DATA - fictional companies." : "Sources: SEC EDGAR, Tiingo."} Blank = not available.`;
+  const note = `${data.universe.name}; ${kept.length} of ${data.rows.length} companies pass. Generated ${data.generated_at}. ${data.is_demo ? "DEMO DATA - fictional companies." : `Sources: SEC EDGAR, ${data.price_source ?? "live prices"}.`} Blank = not available.`;
   const csv = () => {
     const blob = new Blob([csvFor(exportCols, kept)], { type: "text/csv" });
     const url = URL.createObjectURL(blob); const a = document.createElement("a");
@@ -96,7 +96,7 @@ function Screener({ data }: { data: ScreenerOut }) {
 
   return (
     <>
-      <PageHeader title="Stock screener" meta={data.is_demo ? <Badge tone="warn">DEMO DATA</Badge> : <Badge tone="accent">SEC EDGAR · Tiingo</Badge>}
+      <PageHeader title="Stock screener" meta={data.is_demo ? <Badge tone="warn">DEMO DATA</Badge> : <Badge tone="accent">SEC EDGAR · {data.price_source ?? "Live"}</Badge>}
         description={`${data.universe.name}: ${data.universe.description}`}>
         <Button variant="outline" size="sm" onClick={csv}><Download size={13} />CSV</Button>
         <Button variant="outline" size="sm" onClick={xlsx}><FileSpreadsheet size={13} />Excel</Button>

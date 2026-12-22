@@ -13,13 +13,22 @@ class Settings(BaseSettings):
     # Live data (optional). Demo mode always works without any keys.
     live_data_enabled: bool = False
     sec_user_agent: str = "CapitalLens research app (set SEC_USER_AGENT to 'Name email')"
+    # Daily prices and intraday quotes come from one provider. "auto" uses Alpaca when both Alpaca keys
+    # are set (free plan: 200 requests/minute), otherwise Tiingo (free tier: about 50 requests/hour).
+    price_provider: str = "auto"  # auto | alpaca | tiingo
+    alpaca_api_key_id: str | None = None
+    alpaca_api_secret_key: str | None = None
+    alpaca_data_url: str = "https://data.alpaca.markets"
+    # Daily bars: "sip" is the consolidated tape (official volume and closes), which the free plan allows
+    # for data at least 15 minutes old; the client falls back to "iex" if the account cannot use it.
+    alpaca_history_feed: str = "sip"
     tiingo_api_key: str | None = None
     tiingo_base_url: str = "https://api.tiingo.com"
     sec_base_url: str = "https://data.sec.gov"
     sec_www_url: str = "https://www.sec.gov"
-    # Intraday quotes (Tiingo IEX) are refreshed at most this often, in one batched request for
-    # every tracked ticker, and only while the US market is open. Tiingo's free tier allows about
-    # 50 requests/hour and 1,000/day, so keep this at 120 seconds or more.
+    # Intraday quotes (IEX last sale, from Alpaca or Tiingo) are refreshed at most this often, in one
+    # batched request for every tracked ticker, and only while the US market is open. With Tiingo's
+    # free tier (about 50 requests/hour, 1,000/day) keep this at 120 seconds or more.
     live_quote_ttl_seconds: int = 120
     # End-of-day history is re-downloaded at most this often; the latest intraday quote is laid
     # over the last bar between downloads.

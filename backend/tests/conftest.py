@@ -16,4 +16,8 @@ os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///
 os.environ["LIVE_DATA_ENABLED"] = "false"
 os.environ["ANTHROPIC_API_KEY"] = ""
 os.environ["FRED_API_KEY"] = ""
+# Price-data keys in a developer's backend/.env must never reach the tests.
+for _k in ("TIINGO_API_KEY", "ALPACA_API_KEY_ID", "ALPACA_API_SECRET_KEY"):
+    os.environ[_k] = ""
+os.environ["PRICE_PROVIDER"] = "auto"
 os.environ["MACRO_DATA_ENABLED"] = "true"  # network calls are mocked in test_macro.py

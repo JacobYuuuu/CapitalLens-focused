@@ -98,7 +98,7 @@ function LiveStatus() {
   const updated = first?.source.retrieved_at;
   const open = meta.market.open;
   const title = open
-    ? `US market open. Quotes refresh every ${meta.quote_refresh_seconds}s (Tiingo IEX last sale); fundamentals from SEC EDGAR.`
+    ? `US market open. Quotes refresh every ${meta.quote_refresh_seconds}s (${meta.price_provider ?? "IEX"} IEX last sale); fundamentals from SEC EDGAR.`
     : `US market closed. Showing the last available prices. ${meta.market.session}.`;
   return (
     <span className="flex items-center gap-1.5 text-[12px] text-fg-2" title={title}>
@@ -205,7 +205,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         {!mini && meta && (
           <div className="mx-3 mb-3 space-y-1.5 rounded-md border border-nav-border bg-white/[0.02] px-3 py-2.5 text-[11px] leading-snug">
             <div className="flex items-center justify-between gap-2"><span>Data</span>
-              <span className={meta.live_data_enabled ? "text-accent-2" : "text-[#e3b25c]"}>{meta.live_prices_available ? "Live · EDGAR, Tiingo" : meta.live_data_enabled ? "Live · EDGAR" : `Demo · ${meta.demo_as_of}`}</span></div>
+              <span className={meta.live_data_enabled ? "text-accent-2" : "text-[#e3b25c]"}>{meta.live_prices_available ? `Live · EDGAR, ${meta.price_provider ?? "prices"}` : meta.live_data_enabled ? "Live · EDGAR" : `Demo · ${meta.demo_as_of}`}</span></div>
             <div className="flex items-center justify-between gap-2"><span>AI analyst</span>
               <span className="text-white/80">{meta.llm_configured ? "LLM" : "Rule-based"}</span></div>
             <div className="flex items-center justify-between gap-2"><span>Help</span>
@@ -262,7 +262,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <main key={path} className="fade-in mx-auto w-full max-w-[1680px] flex-1 px-3 py-3 md:px-4 md:py-4">{children}</main>
         <footer className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-line px-4 py-2.5 text-[11px] text-faint">
           <span className="inline-flex items-center gap-1.5"><LogoMark size={12} /> CapitalLens · educational portfolio project · not investment advice</span>
-          <span>Demo-universe companies are fictional · live mode: SEC EDGAR fundamentals, Tiingo prices</span>
+          <span>Demo-universe companies are fictional · live mode: SEC EDGAR fundamentals, Alpaca or Tiingo prices</span>
         </footer>
       </div>
       <Shortcuts help={help} setHelp={setHelp} onToggleSidebar={toggleSidebar} onStartTour={() => setTourOpen(true)} />

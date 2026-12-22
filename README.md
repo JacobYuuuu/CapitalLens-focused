@@ -4,7 +4,7 @@
 
 A financial research and modeling platform: company research from three-statement data, a DCF with a CAPM-based WACC and a reverse DCF, an FP&A budget-vs-actual workspace, and an AI research assistant whose every number is checked against the source it cites.
 
-Next.js and TypeScript on the front end, Python (FastAPI, NumPy, pandas) on the back end. It runs fully offline on fictional demo data with no paid APIs; live mode uses SEC EDGAR fundamentals and Tiingo prices.
+Next.js and TypeScript on the front end, Python (FastAPI, NumPy, pandas) on the back end. It runs fully offline on fictional demo data with no paid APIs; live mode uses SEC EDGAR fundamentals and Alpaca or Tiingo prices.
 
 ![30-second demo: changing terminal growth revalues NVTK in the DCF, the reverse DCF shows the 21.9% growth the price implies, and the AI analyst's research report traces all 118 numbers to their cited sources](docs/screenshots/demo.gif)
 
@@ -119,7 +119,7 @@ flowchart LR
   A --> F["finance/ (pure functions)<br/>dcf · wacc · fpa · comps · ratios<br/>portfolio · three_statement · lbo · merger"]
   A --> D["data/service.py"]
   D --> DEMO["Seeded demo generator"]
-  D --> LIVE["SEC EDGAR · Tiingo"]
+  D --> LIVE["SEC EDGAR · Alpaca or Tiingo"]
   R --> AI["ai/ retrieve → generate → verify"]
   AI --> A
   AI -.optional.-> LLM["Claude API"]
@@ -161,7 +161,7 @@ These are choices, not errors. Each is stated in the UI and tested.
 
 | Suite | Count | Covers |
 |---|---:|---|
-| Backend `pytest` | 402 | Formulas against hand calculations and textbook cases, edge cases, every API route, Excel and PDF parity with the engine, account isolation, the grounding check and its evaluation |
+| Backend `pytest` | 415 | Formulas against hand calculations and textbook cases, edge cases, every API route, Excel and PDF parity with the engine, account isolation, the grounding check and its evaluation |
 | Frontend `vitest` | 52 | Formatters, inputs, live recalculation, request sharing, citations rendering, glossary, shortcuts |
 | Playwright smoke test | 1 | Loads the dashboard, opens the DCF, changes an input, checks that the value updates, and fails on any server error |
 
@@ -184,9 +184,14 @@ cd frontend && npm run typecheck && npm run lint && npm test && npm run build &&
 | Mode | Fundamentals | Prices | Label |
 |---|---|---|---|
 | Demo (default) | Seeded generator: statements balance and cash flows reconcile | Seeded factor model | Amber **DEMO DATA**, as of 2026-12-18 |
-| Live | SEC EDGAR XBRL companyfacts | Tiingo end-of-day plus IEX last sale | **LIVE**, with filing accession numbers and retrieval time |
+| Live | SEC EDGAR XBRL companyfacts | Alpaca or Tiingo daily bars plus IEX last sale | **LIVE**, with filing accession numbers and retrieval time |
 
-The 13 demo tickers were checked against the SEC ticker list so none matches a real company. Live mode uses only documented free access, stays under each provider's rate limits, caches every response in the database, and serves the last good copy if a provider fails. To enable it, set `LIVE_DATA_ENABLED=true`, `SEC_USER_AGENT` (your name and email, as the SEC requires) and `TIINGO_API_KEY` in `backend/.env` (see [`backend/.env.example`](backend/.env.example)).
+The 13 demo tickers were checked against the SEC ticker list so none matches a real company. Live mode uses only documented free access, stays under each provider's rate limits, caches every response in the database, and serves the last good copy if a provider fails. To enable it, set `LIVE_DATA_ENABLED=true`, `SEC_USER_AGENT` (your name and email, as the SEC requires) and one free price key in `backend/.env` (see [`backend/.env.example`](backend/.env.example)):
+
+- **Alpaca** (`ALPACA_API_KEY_ID` and `ALPACA_API_SECRET_KEY`, preferred when set): 200 requests a minute, so a cold dashboard loads in seconds. Daily bars come from the consolidated feed; intraday quotes from IEX.
+- **Tiingo** (`TIINGO_API_KEY`): about 50 requests an hour, enough for a few companies at a time.
+
+Both are free for personal use only, which is one reason the public demo stays on fictional data.
 
 ---
 
@@ -197,7 +202,8 @@ All settings are environment variables, listed in [`backend/.env.example`](backe
 | Variable | Default | Purpose |
 |---|---|---|
 | `DATABASE_URL` | `sqlite:///./capitallens.db` | PostgreSQL in production |
-| `LIVE_DATA_ENABLED` | `false` | SEC EDGAR and Tiingo instead of demo data |
+| `LIVE_DATA_ENABLED` | `false` | SEC EDGAR and live prices instead of demo data |
+| `PRICE_PROVIDER` | `auto` | `alpaca` or `tiingo`; `auto` uses Alpaca when its keys are set |
 | `ANTHROPIC_API_KEY` | none | LLM answers in the assistant (otherwise rule-based) |
 | `RISK_FREE_RATE` / `EQUITY_RISK_PREMIUM` | `0.042` / `0.055` | CAPM defaults |
 | `AUTH_ENABLED` | `false` | A private workspace per browser, with optional accounts |
@@ -246,7 +252,7 @@ docker build -f deploy/Dockerfile -t capitallens-demo . && docker run -p 3000:30
 backend/app/
   finance/        pure financial functions: dcf, wacc, fpa, comps, ratios, portfolio, three_statement, lbo, merger, ...
   ai/             context (retrieval), assistant (generation), grounding (verification), evaluation
-  data/           demo generator, SEC and Tiingo clients, macro sources, routing service
+  data/           demo generator, SEC, Alpaca and Tiingo clients, macro sources, routing service
   reports/        PDF and Excel builders
   main.py         FastAPI routes
 backend/tests/    pytest suite

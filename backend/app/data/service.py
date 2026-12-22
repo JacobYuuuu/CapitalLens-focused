@@ -33,8 +33,7 @@ def live_enabled() -> bool:
 
 
 def live_prices() -> bool:
-    s = get_settings()
-    return bool(live_enabled() and s.tiingo_api_key)
+    return bool(live_enabled() and live.price_provider())
 
 
 def live_universe_tickers() -> list[str]:
@@ -98,7 +97,7 @@ def _require_live(ticker: str) -> None:
     if not live_enabled():
         raise DataUnavailable(
             f"'{ticker.upper()}' is not in the demo universe. Live data is disabled; set LIVE_DATA_ENABLED=true "
-            "(SEC EDGAR needs no key; prices need a free TIINGO_API_KEY) or choose a demo ticker.")
+            "(SEC EDGAR needs no key; prices need a free Alpaca or Tiingo key) or choose a demo ticker.")
 
 
 def search(query: str) -> list[dict]:
@@ -152,7 +151,7 @@ def prices(ticker: str) -> dict:
         p = demo.prices(t)
         return {**p, "source": {**demo.DEMO_SOURCE, "retrieved_at": demo.DEMO_AS_OF.isoformat()}}
     _require_live(t)
-    p = live.tiingo_prices(t)
+    p = live.daily_prices(t)
     live.track(default_tracked())  # first quote request then covers the whole dashboard
     return live.overlay_quote(p, live.iex_quotes([t]).get(t))
 
@@ -232,7 +231,7 @@ def sector_performance() -> dict:
         live.track(default_tracked())
         series = {s: prices(etf)["frame"]["close"] for s, etf in LIVE_SECTOR_ETFS.items()}
         series = {s: c.pct_change().fillna(0) for s, c in series.items()}
-        source = {"name": "Tiingo (SPDR sector ETFs as proxies)", "kind": "live",
+        source = {"name": f"{live.provider_name()} (SPDR sector ETFs as proxies)", "kind": "live",
                   "retrieved_at": prices("XLK")["source"].get("retrieved_at")}
     else:
         series = demo.sector_index_returns()

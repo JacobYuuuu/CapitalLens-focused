@@ -2,7 +2,7 @@
 
 The screener covers the platform's *coverage universe* only - the 13 fictional demo companies in
 demo mode, or the configured ``LIVE_UNIVERSE`` in live mode - because every row needs full SEC
-statements plus a year of daily prices, and the free Tiingo tier limits how many tickers can be
+statements plus a year of daily prices, and free price-data tiers limit how many tickers can be
 loaded. The universe is disclosed in the API response and on the page.
 """
 from __future__ import annotations
@@ -17,6 +17,7 @@ import pandas as pd
 
 from . import analysis
 from .data import demo, service
+from .data import live as live_data
 from .data.live import DataUnavailable
 from .finance import dcf, screener
 from .finance.ratios import compute_ratios, valuation_multiples
@@ -81,12 +82,13 @@ def universe_rows() -> dict:
             skipped.append({"ticker": t, "reason": "Metrics could not be computed from this company's filings."})
     out = {
         "rows": rows, "skipped": skipped, "benchmark": bench, "is_demo": not live,
+        "price_source": live_data.provider_name() if live else None,
         "universe": {
             "name": "Live coverage universe" if live else "Demo coverage universe (fictional companies)",
             "tickers": tickers,
             "description": (f"{len(tickers)} US large caps configured in LIVE_UNIVERSE. Fundamentals: SEC EDGAR 10-K "
-                            "(latest fiscal year). Prices and dividends: Tiingo. Add tickers to LIVE_UNIVERSE to widen "
-                            "the screen; each one uses free-tier Tiingo requests." if live else
+                            f"(latest fiscal year). Prices and dividends: {live_data.provider_name()}. Add tickers to "
+                            "LIVE_UNIVERSE to widen the screen; each one uses free-tier price requests." if live else
                             f"{len(tickers)} fictional companies with synthetic statements and prices, for demonstration only."),
             "survivorship_note": "The universe is today's company list, so it contains only companies that exist now.",
         },

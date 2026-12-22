@@ -20,6 +20,7 @@ from .config import get_settings
 from .data import demo, service
 from .data.live import DataUnavailable
 from .data.live import market_session as live_market_session
+from .data.live import provider_name as live_provider_name
 from .data.service import clean
 from .db import PortfolioRecord, get_session, init_db, list_portfolios
 from .finance import dcf
@@ -71,6 +72,7 @@ def meta():
         "demo_as_of": demo.DEMO_AS_OF.date().isoformat(),
         "live_data_enabled": service.live_enabled(),
         "live_prices_available": service.live_prices(),
+        "price_provider": live_provider_name() if service.live_prices() else None,
         "sec_user_agent_set": "@" in s.sec_user_agent,
         "quote_refresh_seconds": s.live_quote_ttl_seconds,
         "market": live_market_session(),
