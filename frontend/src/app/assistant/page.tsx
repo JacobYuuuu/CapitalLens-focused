@@ -31,7 +31,7 @@ function GroundingCard({ g, onCite }: { g: Grounding; onCite: (id: string) => vo
   const matched = g.details.filter((d) => d.status === "verified");
   const clean = issues.length === 0 && g.unsupported_claims.length === 0;
   return (
-    <Card title="Grounding check" subtitle="Each number must be in the source cited next to it, in the unit and year stated">
+    <Card id="grounding" title="Grounding check" subtitle="Each number must be in the source cited next to it, in the unit and year stated">
       <div className="space-y-2.5 text-[12.5px]">
         {g.numbers_checked === 0 ? (
           <div className="text-muted">No numeric claims to check.</div>
@@ -77,6 +77,19 @@ function GroundingCard({ g, onCite }: { g: Grounding; onCite: (id: string) => vo
         <p className="text-[11px] leading-snug text-faint">{g.method}</p>
       </div>
     </Card>
+  );
+}
+
+/** One-line grounding result at the top of the answer, linking to the full check (below the text on narrower screens). */
+function GroundingChip({ g }: { g: Grounding }) {
+  const issues = g.details.filter((d) => d.status !== "verified").length + g.unsupported_claims.length;
+  return (
+    <a href="#grounding" className={clsx("mb-3 inline-flex items-center gap-1.5 rounded-[4px] border px-2 py-1 text-[11.5px]",
+      issues ? "border-warn/40 text-warn-fg" : "border-pos/30 text-pos")}>
+      {issues ? <ShieldAlert size={13} /> : <CheckCircle2 size={13} />}
+      {issues ? `Grounding: ${issues} item${issues > 1 ? "s" : ""} to review` : `Grounding: ${g.verified} of ${g.numbers_checked} numbers matched their cited source`}
+      <span className="text-muted">· see the check</span>
+    </a>
   );
 }
 
@@ -179,6 +192,7 @@ export default function AssistantPage() {
             <Card title={<span className="flex items-center gap-2">{taskLabel(answer.task)} <span className="num font-normal text-muted">· {ticker}{others.length ? ` vs ${others.join(", ")}` : ""}</span></span>}
               subtitle={<span className="flex items-center gap-2"><span className={answer.mode === "llm" ? "text-accent" : "text-fg-2"}>{answer.mode === "llm" ? `LLM · ${answer.model}` : "Rule-based analyst"}</span><span className="text-faint">·</span><span className="truncate">{answer.disclaimer}</span></span>}>
               {answer.notice && <div className="mb-3"><Notice tone="warn">{answer.notice}</Notice></div>}
+              <GroundingChip g={answer.grounding} />
               <article className="mx-auto max-w-[860px] px-1 py-1"><Markdown text={answer.content} onCite={cite} /></article>
             </Card>
           )}
