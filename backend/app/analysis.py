@@ -47,7 +47,8 @@ def wacc_defaults(ticker: str) -> tuple[WaccInputs, dict]:
         "beta": f"{beta['method']}; {beta['observations']} daily observations vs {beta['benchmark']} "
                 f"(raw {beta['raw_beta']:.2f}).",
         "pre_tax_cost_of_debt": "Latest interest expense / average total debt, bounded to [3%, 12%].",
-        "tax_rate": "3-year average effective tax rate, bounded to [10%, 30%].",
+        "tax_rate": "3-year average effective tax rate, bounded to [10%, 30%]. Many analysts use the statutory marginal rate "
+                    "(21% US federal plus state) for the interest tax shield instead; enter it here to compare.",
         "weights": "Equity at market value (price x shares); debt at book value as a market-value proxy.",
     }
     return inputs, {"notes": notes, "beta_estimate": beta}

@@ -272,3 +272,20 @@ def test_reverse_dcf_finds_the_lower_root_when_growth_destroys_value():
     r = dcf.implied_growth(a, target)
     assert r["available"] and -0.1 < r["implied_growth"] < 0.0
     assert r["value_at_implied_growth"] == pytest.approx(target, rel=1e-6)
+
+
+# ---------------------------------------------------------------- WACC
+def test_wacc_weights_formula_and_warnings():
+    w = compute_wacc(WaccInputs(0.04, 1.2, 0.05, 0.06, 0.25, 800, 200))
+    assert w["warnings"] == []
+    assert "800.0 / 1,000.0 = 0.8000" in w["formula"]["weights"]
+    w = compute_wacc(WaccInputs(0.04, 0.3, 0.05, 0.12, 0.0, 500, 500))   # k_d 12% > k_e 5.5%
+    assert any("cost of debt is above the cost of equity" in x for x in w["warnings"])
+
+
+@pytest.mark.parametrize("bad", [dict(debt_value=-1), dict(tax_rate=1.0), dict(risk_free_rate=4.2), dict(equity_risk_premium=0.9)])
+def test_wacc_rejects_implausible_inputs(bad):
+    x = dict(risk_free_rate=0.04, beta=1.0, equity_risk_premium=0.05, pre_tax_cost_of_debt=0.06, tax_rate=0.25,
+             equity_value=800, debt_value=200)
+    with pytest.raises(ValueError):
+        compute_wacc(WaccInputs(**{**x, **bad}))
