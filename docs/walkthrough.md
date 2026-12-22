@@ -217,7 +217,7 @@ Language models produce fluent, confident numbers that may be wrong. In a resear
 
 ### Retrieve, generate, verify
 
-1. **Retrieve** (`ai/context.py`, `assistant.retrieve`): build a numbered list of sources for the request. For NVTK these are the profile [S1], income statement [S2], balance sheet [S3], cash flow [S4], ratios [S5], market data [S6], debt [S7], the DCF output [S8], comps [S9], and a source of analyst calculations and screening rules. Each source carries its provider, kind (demo, live or model output), period and retrieval time.
+1. **Retrieve** (`ai/context.py`, `assistant.retrieve`): build a numbered list of sources for the request. For NVTK these are the profile [S1], income statement [S2], balance sheet [S3], cash flow [S4], ratios [S5], market data [S6], analyst calculations and screening rules [S7], the DCF output [S8] and comps [S9]. Each source carries its provider, kind (demo, live or model output), period and retrieval time.
 2. **Generate** (`ai/assistant.py`):
    - **With an Anthropic API key:** Claude receives only those sources. The system prompt requires a citation in the same sentence as every number, explicit units (% for ratios, pp for changes in a percentage, x for multiples, $M or $B for amounts), separate Facts / Analysis / Assumptions sections, model outputs labelled as estimates, and no recommendations.
    - **Without a key:** a deterministic rule-based analyst writes the same structure from templates. The public demo uses this.
