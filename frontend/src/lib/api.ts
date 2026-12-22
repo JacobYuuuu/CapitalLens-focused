@@ -35,7 +35,7 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
     res = await go();
     if (await needsSession(res) && await ensureSession()) res = await go();
   } catch {
-    throw new ApiError(0, "Cannot reach the CapitalLens API. Is the backend running on port 8000?");
+    throw new ApiError(0, "Cannot reach the CapitalLens API. On the free public demo the server sleeps when idle and takes up to a minute to wake: try again shortly. Running locally, check that the backend is up.");
   }
   return res;
 }
