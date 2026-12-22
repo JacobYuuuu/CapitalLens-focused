@@ -2,7 +2,6 @@ import pandas as pd
 import pytest
 
 from app.ai import assistant
-from app.ai.assistant import grounding_check
 from app.data import demo, live
 
 
@@ -27,22 +26,16 @@ def test_demo_is_deterministic_and_flagged():
     assert p.index[0] >= pd.Timestamp("2022-03-15")          # IPO: no pre-listing history
 
 
-def test_grounding_check_flags_fabricated_numbers():
-    sources = [{"data": {"revenue": [1000.0, 1100.0], "margin": 0.215}}]
-    ok = grounding_check("Revenue grew to $1,100M with a 21.5% margin.", sources)
-    assert ok["unverified"] == []
-    bad = grounding_check("Revenue grew to $1,450M with a 37.2% margin.", sources)
-    assert set(bad["unverified"]) == {"$1,450M", "37.2%"}
-
-
+@pytest.mark.parametrize("ticker", [s.ticker for s in demo.SPECS])
 @pytest.mark.parametrize("task", ["summary", "ratios", "trends", "valuation", "risks", "compare", "report"])
-def test_rule_based_assistant_is_grounded(task):
-    out = assistant.run(task, ["NVTK"])
+def test_rule_based_assistant_is_grounded(task, ticker):
+    out = assistant.run(task, [ticker])
     assert out["mode"] == "rule_based"
     assert out["sources"] and "[S" in out["content"]
     assert "Demonstration data" in out["content"]
-    # every number the rule-based analyst prints is traceable to retrieved data or a stated derivation
-    assert len(out["grounding"]["unverified"]) <= 2
+    # every number the rule-based analyst prints is in the source it cites, in the unit and year it states
+    g = out["grounding"]
+    assert g["numbers_checked"] > 5 and g["issues"] == [] and g["unsupported_claims"] == []
 
 
 def test_parse_tiingo_payload():

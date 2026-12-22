@@ -11,14 +11,14 @@ Pipeline:  retrieve (ai.context) -> generate -> grounding check.
 """
 from __future__ import annotations
 
-import bisect
 import json
 import logging
 import re
 
 from ..config import get_settings
 from ..data.service import clean
-from .context import Context, company_context, fmt_money, mult, pct
+from . import grounding
+from .context import SCREENS, Context, company_context, fmt_money, mult, pct
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ SYSTEM_PROMPT = """You are CapitalLens Research Assistant, an equity research an
 
 Rules you must follow:
 1. Use ONLY the data in the <context> block. Do not use outside knowledge about any company, market, or event. If something needed is not in the context, say it is not available.
-2. Cite every factual number with its source id in square brackets, e.g. "revenue grew 11.0% in FY2025 [S2]".
+2. Cite every number with its source id in square brackets in the same sentence or bullet, e.g. "revenue grew 11.0% in FY2025 [S5]". Write units explicitly: % for ratios and growth, pp for changes in a percentage, x for multiples, $M or $B for amounts. A number you calculate yourself must show its inputs and their citations.
 3. Keep three things clearly separate, using these headings where relevant: "Facts" (reported or computed from the context), "Analysis" (your interpretation), and "Assumptions" (model inputs and judgments, e.g. DCF growth rates). DCF and comps outputs are model estimates driven by assumptions, never facts.
 4. Never invent numbers, events, management commentary, guidance, customers, or news. Do not round in a way that changes meaning; amounts are in USD millions unless stated.
 5. If a source is marked kind "demo", state once that the company and its data are fictional demonstration data.
@@ -60,15 +60,15 @@ def _risks(c: dict) -> list[tuple[str, str]]:
     rat, ids = r["ratios"], c["ids"]
     out = []
     de, ic = rat["debt_to_equity"][-1], rat["interest_coverage"][-1]
-    if de is not None and de > 1.5:
+    if de is not None and de > SCREENS["debt_to_equity_above"]:
         out.append(("Leverage", f"Debt-to-equity of {de:.2f}x is elevated [{ids['ratios']}]; higher rates or weaker cash flow would pressure the balance sheet."))
-    if ic is not None and ic < 5:
+    if ic is not None and ic < SCREENS["interest_coverage_below"]:
         out.append(("Interest coverage", f"EBIT covers interest only {ic:.1f}x [{ids['ratios']}]."))
     om = rat["operating_margin"]
-    if om[-1] is not None and om[-4] is not None and om[-1] - om[-4] < -0.02:
+    if len(om) >= 4 and om[-1] is not None and om[-4] is not None and om[-1] - om[-4] < SCREENS["operating_margin_change_3y_below"]:
         out.append(("Margin compression", f"Operating margin fell from {pct(om[-4])} to {pct(om[-1])} over three years [{ids['ratios']}]."))
     g = rat["revenue_growth"]
-    if g[-1] is not None and g[-2] is not None and g[-1] < g[-2] - 0.03:
+    if g[-1] is not None and g[-2] is not None and g[-1] < g[-2] - SCREENS["growth_slowdown_more_than"]:
         out.append(("Growth deceleration", f"Revenue growth slowed from {pct(g[-2])} to {pct(g[-1])} [{ids['ratios']}]."))
     if any(x is not None and x < 0 for x in g[1:]):
         out.append(("Cyclicality", f"Revenue declined in at least one of the last five years [{ids['ratios']}], indicating sensitivity to the cycle."))
@@ -76,22 +76,23 @@ def _risks(c: dict) -> list[tuple[str, str]]:
     if fcf is not None and fcf < 0:
         out.append(("Negative free cash flow", f"FY free cash flow was {fmt_money(fcf)} [{ids['cash_flow']}]; growth depends on external financing."))
     nm = rat["net_margin"][-1]
-    if nm is not None and nm < 0.03:
+    if nm is not None and nm < SCREENS["net_margin_below"]:
         out.append(("Thin profitability", f"Net margin of {pct(nm)} [{ids['ratios']}] leaves little room for cost shocks."))
     cr = rat["current_ratio"][-1]
-    if cr is not None and cr < 1.0:
-        out.append(("Liquidity", f"Current ratio of {cr:.2f}x [{ids['ratios']}] is below 1.0."))
-    if c.get("dcf") and c["dcf"]["terminal_value_share_of_ev"] and c["dcf"]["terminal_value_share_of_ev"] > 0.75:
+    if cr is not None and cr < SCREENS["current_ratio_below"]:
+        out.append(("Liquidity", f"Current ratio of {cr:.2f}x [{ids['ratios']}] is below 1.0x [{ids['calc']}]."))
+    if c.get("dcf") and c["dcf"]["terminal_value_share_of_ev"] and c["dcf"]["terminal_value_share_of_ev"] > SCREENS["terminal_value_share_above"]:
         out.append(("Valuation sensitivity", f"{pct(c['dcf']['terminal_value_share_of_ev'])} of the modelled enterprise value comes from the terminal value [{ids['dcf']}], so the estimate is highly sensitive to WACC and terminal assumptions."))
     d = c.get("dcf")
-    if d and d.get("upside") is not None and d["upside"] < -0.20:
+    if d and d.get("upside") is not None and d["upside"] < -SCREENS["price_above_dcf_by_more_than"]:
         out.append(("Expectations risk", f"The base-case DCF value of ${d['value_per_share']:,.2f} is {pct(-d['upside'])} below the share price of ${d['current_price']:,.2f} [{ids['dcf']}]: "
                     "the market is pricing in faster growth, higher margins or a lower discount rate than the base case assumes."))
     v = r["valuation"]
     if c.get("comps"):
         med = c["comps"]["multiple_stats"]["ev_ebitda"]["median"]
-        if v["ev_ebitda"] and med and v["ev_ebitda"] > med * 1.3:
-            out.append(("Valuation premium", f"EV/EBITDA of {mult(v['ev_ebitda'])} [{ids['market']}] is >30% above the peer median of {mult(med)} [{ids['comps']}]; the premium requires sustained outperformance."))
+        if v["ev_ebitda"] and med and v["ev_ebitda"] > med * (1 + SCREENS["ev_ebitda_premium_to_peers_above"]):
+            out.append(("Valuation premium", f"EV/EBITDA of {mult(v['ev_ebitda'])} [{ids['market']}] is {pct(c['calc']['ev_ebitda_premium_to_peers'], 0)} above the peer median of {mult(med)} "
+                        f"[{ids['comps']}][{ids['calc']}], past the 30% screen; the premium requires sustained outperformance."))
     out.append(("Not assessable from this data", "Customer concentration, competitive dynamics, regulation, litigation and management quality are not in the retrieved data and need primary research (10-K risk factors, MD&A)."))
     return out
 
@@ -100,7 +101,7 @@ def _section_summary(c: dict) -> str:
     r = c["research"]; f = r["financials"]; ids = c["ids"]; rat = r["ratios"]
     inc, bal, cf = f["income_statement"], f["balance_sheet"], f["cash_flow"]
     fy = f["fiscal_years"]
-    debt = (bal["short_term_debt"][-1] or 0) + (bal["long_term_debt"][-1] or 0)
+    calc = c["calc"]
     return "\n".join([
         "### Facts",
         f"- **Revenue:** {fmt_money(inc['revenue'][-1])} in FY{fy[-1]}, up from {fmt_money(inc['revenue'][0])} in FY{fy[0]} "
@@ -108,17 +109,16 @@ def _section_summary(c: dict) -> str:
         f"- **Profitability:** gross margin {pct(rat['gross_margin'][-1])}, operating margin {pct(rat['operating_margin'][-1])}, "
         f"net margin {pct(rat['net_margin'][-1])}; net income {fmt_money(inc['net_income'][-1])}, diluted EPS ${inc['eps_diluted'][-1]:.2f} [{ids['income']}][{ids['ratios']}].",
         f"- **Balance sheet:** total assets {fmt_money(bal['total_assets'][-1])}, cash {fmt_money(bal['cash_and_equivalents'][-1])}, "
-        f"total debt {fmt_money(debt)}, shareholders' equity {fmt_money(bal['total_equity'][-1])} [{ids['balance']}].",
+        f"total debt {fmt_money(calc.get('total_debt'))}, shareholders' equity {fmt_money(bal['total_equity'][-1])} [{ids['balance']}][{ids['calc']}].",
         f"- **Cash flow:** operating cash flow {fmt_money(cf['operating_cash_flow'][-1])}, capital expenditures "
         f"{fmt_money(-(cf['capital_expenditures'][-1] or 0))}, free cash flow {fmt_money(cf['free_cash_flow'][-1])} "
-        f"({pct(rat['fcf_margin'][-1])} of revenue) [{ids['cash_flow']}].",
+        f"({pct(rat['fcf_margin'][-1])} of revenue) [{ids['cash_flow']}][{ids['ratios']}].",
         f"- **Capital returns:** dividends {fmt_money(-(cf['dividends_paid'][-1] or 0))}, buybacks {fmt_money(-(cf['share_repurchases'][-1] or 0))} [{ids['cash_flow']}].",
         "### Analysis",
         f"- Operating margin {_trend_word((rat['operating_margin'][-1] or 0) - (rat['operating_margin'][0] or 0))} over the period "
         f"({pct(rat['operating_margin'][0])} to {pct(rat['operating_margin'][-1])}) [{ids['ratios']}].",
-        f"- Free cash flow conversion (FCF / net income) was "
-        f"{(cf['free_cash_flow'][-1] / inc['net_income'][-1]):.2f}x in FY{fy[-1]} [{ids['cash_flow']}][{ids['income']}]."
-        if inc["net_income"][-1] and inc["net_income"][-1] > 0 and cf["free_cash_flow"][-1] is not None else
+        f"- Free cash flow conversion (FCF / net income) was {calc['fcf_conversion']:.2f}x in FY{fy[-1]} [{ids['calc']}]."
+        if calc.get("fcf_conversion") is not None else
         "- Free cash flow conversion is not meaningful because net income is not positive.",
     ])
 
@@ -151,7 +151,7 @@ def _section_ratios(c: dict) -> str:
                      f"suggesting the company {'creates' if roic > w else 'does not currently create'} economic value on invested capital (WACC is an assumption-driven estimate).")
     roe, roa = rat["roe"][-1], rat["roa"][-1]
     if roe and roa:
-        lines.append(f"- ROE / ROA of {roe / roa:.1f}x reflects the equity multiplier (leverage) [{ids['ratios']}].")
+        lines.append(f"- ROE / ROA of {roe / roa:.1f}x reflects the equity multiplier (leverage) [{ids['calc']}].")
     return "\n".join(lines)
 
 
@@ -164,10 +164,11 @@ def _section_trends(c: dict) -> str:
     g = [x for x in rat["revenue_growth"] if x is not None]
     if len(g) >= 2:
         lines.append(f"- Growth is {'accelerating' if g[-1] > g[0] + 0.01 else 'decelerating' if g[-1] < g[0] - 0.01 else 'broadly steady'} "
-                     f"({pct(g[0])} in FY{fy[1]} vs {pct(g[-1])} in FY{fy[-1]}).")
+                     f"({pct(g[0])} in FY{fy[1]} vs {pct(g[-1])} in FY{fy[-1]}) [{ids['ratios']}].")
     om = rat["operating_margin"]
-    lines.append(f"- Operating margin {_trend_word((om[-1] or 0) - (om[0] or 0))} by {abs(((om[-1] or 0) - (om[0] or 0)) * 100):.1f} percentage points, "
-                 "indicating " + ("operating leverage." if (om[-1] or 0) > (om[0] or 0) else "cost pressure or mix shift."))
+    if om[0] is not None and om[-1] is not None:
+        lines.append(f"- Operating margin {_trend_word(om[-1] - om[0])} by {abs(om[-1] - om[0]) * 100:.1f} percentage points from FY{fy[0]} to FY{fy[-1]} "
+                     f"[{ids['calc']}], indicating " + ("operating leverage." if om[-1] > om[0] else "cost pressure or mix shift."))
     eps_c, rev_c = rat["cagr"]["eps"], rat["cagr"]["revenue"]
     if eps_c is not None and rev_c is not None:
         lines.append(f"- EPS compounded at {pct(eps_c)} vs revenue at {pct(rev_c)}; the gap reflects margin change and share-count change [{ids['ratios']}].")
@@ -184,15 +185,15 @@ def _section_valuation(c: dict) -> str:
                   f"- **DCF:** {'perpetuity-growth' if a.terminal_method == 'perpetuity' else 'exit-multiple'} method gives an intrinsic value of "
                   f"${d['value_per_share']:.2f} per share, {pct(d['upside'])} versus the market price [{ids['dcf']}].",
                   f"- Terminal value is {pct(d['terminal_value_share_of_ev'])} of enterprise value [{ids['dcf']}].",
-                  f"- Scenario values: " + ", ".join(f"{s['name']} ${s['value_per_share']:.2f}" for s in c["scenarios"]["scenarios"] if s["value_per_share"])
+                  "- Scenario values: " + ", ".join(f"{s['name']} ${s['value_per_share']:.2f}" for s in c["scenarios"]["scenarios"] if s["value_per_share"])
                   + (f"; probability-weighted ${c['scenarios']['probability_weighted_value']:.2f} [{ids['dcf']}]." if c["scenarios"]["probability_weighted_value"] else ".")]
         if c.get("comps") and c["comps"]["blended_implied_price"]:
             lines.append(f"- **Comparables:** median of peer-multiple implied prices is ${c['comps']['blended_implied_price']:.2f} "
                          f"({pct(c['comps']['blended_upside'])}) [{ids['comps']}].")
         lines += ["### Assumptions", f"- WACC {pct(a.wacc, 2)} (CAPM), terminal growth {pct(a.terminal_growth)}, exit multiple {a.exit_multiple:.1f}x, "
                   f"tax rate {pct(a.tax_rate)} [{ids['dcf']}].",
-                  f"- Revenue growth path: " + ", ".join(pct(g) for g in a.revenue_growth) + "; EBIT margin path: " + ", ".join(pct(m) for m in a.ebit_margin) + f" [{ids['dcf']}].",
-                  "- Rationale: " + c["dcf_rationale"]["revenue_growth"],
+                  "- Revenue growth path: " + ", ".join(pct(g) for g in a.revenue_growth) + "; EBIT margin path: " + ", ".join(pct(m) for m in a.ebit_margin) + f" [{ids['dcf']}].",
+                  "- Rationale: " + c["dcf_rationale"]["revenue_growth"].rstrip(".") + f" [{ids['dcf']}].",
                   "### Analysis",
                   "- A gap between DCF and comps is normal: the DCF capitalises the company's own cash flows, while comps embed the market's current sentiment toward peers. "
                   "Use the WACC / terminal-growth sensitivity table to see which assumptions drive the gap."]
@@ -201,11 +202,14 @@ def _section_valuation(c: dict) -> str:
 
 def _section_risks(c: dict) -> str:
     rat, ids = c["research"]["ratios"], c["ids"]
-    screens = (f"Screens applied [{ids['ratios']}]: debt/equity {mult(rat['debt_to_equity'][-1])} (flag > 1.5x), "
-               f"interest coverage {mult(rat['interest_coverage'][-1])} (flag < 5x), current ratio {mult(rat['current_ratio'][-1])} "
-               f"(flag < 1.0x), net margin {pct(rat['net_margin'][-1])} (flag < 3%), 3-year operating-margin change "
-               f"{pct((rat['operating_margin'][-1] or 0) - (rat['operating_margin'][-4] or 0))} (flag < -2pp), plus growth "
-               "deceleration, negative FCF, terminal-value dependence, price above base-case DCF (by >20%) and peer valuation premium.")
+    S = SCREENS
+    chg = c["calc"].get("operating_margin_change_3y")
+    screens = (f"Screens applied [{ids['ratios']}][{ids['calc']}]: debt/equity {mult(rat['debt_to_equity'][-1])} (flag > {S['debt_to_equity_above']:.1f}x), "
+               f"interest coverage {mult(rat['interest_coverage'][-1])} (flag < {S['interest_coverage_below']:.0f}x), current ratio {mult(rat['current_ratio'][-1])} "
+               f"(flag < {S['current_ratio_below']:.1f}x), net margin {pct(rat['net_margin'][-1])} (flag < {S['net_margin_below']:.0%}), 3-year operating-margin change "
+               + ("n/a" if chg is None else f"{chg * 100:+.1f}pp") + f" (flag < {S['operating_margin_change_3y_below'] * 100:.0f}pp), plus growth "
+               f"deceleration, negative FCF, terminal-value dependence (> {S['terminal_value_share_above']:.0%} of EV), price above base-case DCF "
+               f"(by > {S['price_above_dcf_by_more_than']:.0%}) and peer valuation premium (> {S['ev_ebitda_premium_to_peers_above']:.0%}).")
     risks = _risks(c)
     lines = ["### Identified from the data"] + [f"- **{k}:** {v}" for k, v in risks]
     if len(risks) == 1:
@@ -227,7 +231,7 @@ def _section_compare(cs: list[dict]) -> str:
              row("Market cap", lambda c: fmt_money(c["research"]["valuation"]["market_cap"])),
              row("P/E", lambda c: mult(c["research"]["valuation"]["pe"])),
              row("EV/EBITDA", lambda c: mult(c["research"]["valuation"]["ev_ebitda"])),
-             row("Sources", lambda c: f"[{c['ids']['ratios']}][{c['ids']['market']}]")]
+             row("Sources", lambda c: f"[{c['ids']['income']}][{c['ids']['ratios']}][{c['ids']['market']}]")]
     def best(key, src="ratios", hi=True):
         vals = [(c["research"][src][key][-1] if src == "ratios" else c["research"][src][key], c["research"]["profile"]["ticker"]) for c in cs]
         vals = [v for v in vals if v[0] is not None]
@@ -294,8 +298,9 @@ def _context_numbers(obj, acc: set[float]) -> None:
         acc.add(float(obj))
 
 
-def grounding_check(text: str, sources: list[dict]) -> dict:
-    """Flag numbers in the response that cannot be matched to the retrieved data (any unit scale)."""
+def legacy_grounding_check(text: str, sources: list[dict]) -> dict:
+    """The original check, kept only as the baseline in scripts/eval_grounding.py. It matches any value in
+    any source within 1.5% at six scalings and skips whole numbers up to 10, so most invented numbers pass."""
     known: set[float] = set()
     for s in sources:
         _context_numbers(s["data"], known)
@@ -314,12 +319,16 @@ def grounding_check(text: str, sources: list[dict]) -> dict:
         if (1990 <= x <= 2100 and "." not in raw) or abs(x) <= 10 and "." not in raw:
             continue      # years and small counts
         checked += 1
+        import bisect
         i = bisect.bisect_left(values, abs(x) * 0.985)
         ok = i < len(values) and values[i] <= abs(x) * 1.015 + 0.06
         if not ok:
             unverified.append(token)
     return {"numbers_checked": checked, "unverified": sorted(set(unverified)),
             "method": "Every number in the response is matched (+/-1.5%, any of x1/x100/÷1000 scaling) against the retrieved source data."}
+
+
+grounding_check = grounding.check
 
 
 # ------------------------------------------------------------------ orchestration
@@ -348,7 +357,8 @@ def _llm(task: str, question: str | None, sources: list[dict]) -> tuple[str, str
     return text, response.model
 
 
-def run(task: str, tickers: list[str], question: str | None = None, use_llm: bool | None = None) -> dict:
+def retrieve(task: str, tickers: list[str]) -> tuple[Context, list[dict]]:
+    """Retrieval step: every source a response may rely on, numbered [S1], [S2], ..."""
     if task not in TASKS and task != "question":
         raise ValueError(f"Unknown task '{task}'.")
     if not tickers:
@@ -360,6 +370,11 @@ def run(task: str, tickers: list[str], question: str | None = None, use_llm: boo
     if task == "compare" and len(ctxs) == 1:
         peers = ctxs[0]["research"]["profile"].get("default_peers", [])[:3]
         ctxs += [company_context(ctx, t, with_valuation=False) for t in peers]
+    return ctx, ctxs
+
+
+def run(task: str, tickers: list[str], question: str | None = None, use_llm: bool | None = None) -> dict:
+    ctx, ctxs = retrieve(task, tickers)
 
     settings = get_settings()
     llm_available = bool(settings.anthropic_api_key) and not settings.public_demo  # a public demo never spends the owner's LLM credit
@@ -385,7 +400,7 @@ def run(task: str, tickers: list[str], question: str | None = None, use_llm: boo
             content = rule_based(task, ctxs)
     return clean({
         "task": task, "mode": mode, "model": model, "notice": notice, "content": content,
-        "grounding": grounding_check(content, ctx.sources),
+        "grounding": grounding.check(content, ctx.sources),
         "sources": [{k: v for k, v in s.items() if k != "data"} for s in ctx.sources],
         "llm_configured": llm_available,
         "disclaimer": "Educational analysis generated from retrieved data; not investment advice.",

@@ -392,6 +392,9 @@ def _ratios(nums, dens, sign: float = 1.0) -> list[float]:
     return [sign * n / d for n, d in zip(nums, dens) if n is not None and d]
 
 
+HISTORICAL_GROWTH_BOUNDS = (-0.05, 0.35)   # starting growth is the 3-year average, clipped to this range
+
+
 def default_assumptions(fin: dict, price: float, shares: float, wacc: float, years: int = 5,
                         terminal_growth: float = 0.025) -> tuple[DCFAssumptions, dict]:
     """Derive starting assumptions from reported history. Every default is computed from the
@@ -400,7 +403,7 @@ def default_assumptions(fin: dict, price: float, shares: float, wacc: float, yea
     rev = inc["revenue"]
     last3 = slice(-3, None)
     growth_hist = [rev[i] / rev[i - 1] - 1 for i in range(1, len(rev)) if rev[i - 1] and rev[i] is not None]
-    g0 = _clip(float(np.mean(growth_hist[-3:])) if growth_hist else 0.05, -0.05, 0.35)
+    g0 = _clip(float(np.mean(growth_hist[-3:])) if growth_hist else 0.05, *HISTORICAL_GROWTH_BOUNDS)
     # linear fade from recent growth toward a mature rate (2x terminal growth) by the final year
     g_end = max(terminal_growth * 2, min(g0, 0.06))
     growth = [g0 + (g_end - g0) * i / max(1, years - 1) for i in range(years)]
@@ -448,7 +451,7 @@ def default_assumptions(fin: dict, price: float, shares: float, wacc: float, yea
         shares_outstanding=shares, current_price=price, base_year=fin["fiscal_years"][-1],
     )
     rationale = {
-        "revenue_growth": f"Starts at the 3-year average historical growth ({g0:.1%}, capped to [-5%, 35%]) and fades linearly to {g_end:.1%}.",
+        "revenue_growth": f"Starts at the 3-year average historical growth ({g0:.1%}, capped to [{HISTORICAL_GROWTH_BOUNDS[0]:.0%}, {HISTORICAL_GROWTH_BOUNDS[1]:.0%}]) and fades linearly to {g_end:.1%}.",
         "ebit_margin": f"3-year average operating margin ({m:.1%})" + ("" if m > 0.02 else ", improving linearly to 10% (loss-making today)."),
         "tax_rate": f"3-year average effective tax rate, bounded to [10%, 30%] ({tax:.1%}).",
         "da_pct": (f"3-year average D&A / revenue ({da_pct:.1%})." + (f" Averaged over the {len(da_hist)} year(s) the filer reported." if 0 < len(da_hist) < 3 else "")
