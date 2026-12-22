@@ -149,6 +149,7 @@ These are choices, not errors. Each is stated in the UI and tested.
 | Beta | 2-year daily OLS, Blume-adjusted | Raw beta, weekly or monthly returns, industry beta |
 | Stock-based compensation | A real cost (not added back) | Added back to FCF, with dilution counted in shares |
 | Default exit multiple | Current EV / latest reported EBITDA, bounded to [6x, 30x] | Peer median or a long-run sector multiple |
+| Scenario margin shifts | Bear -3 / bull +2 points, scaled by margin / 15% below a 15% margin | The same fixed points for every company |
 | Default working capital | Operating NWC / revenue (3-year average) applied to new revenue; floored at 0% | Each item in days, or the negative ratio kept |
 | Volume/rate joint term | Inside the rate effect | Shown separately or inside volume |
 | ARPU | Revenue per customer-month, customers averaged over each month | Revenue per period-end customer |
@@ -160,7 +161,7 @@ These are choices, not errors. Each is stated in the UI and tested.
 
 | Suite | Count | Covers |
 |---|---:|---|
-| Backend `pytest` | 394 | Formulas against hand calculations and textbook cases, edge cases, every API route, Excel and PDF parity with the engine, account isolation, the grounding check and its evaluation |
+| Backend `pytest` | 402 | Formulas against hand calculations and textbook cases, edge cases, every API route, Excel and PDF parity with the engine, account isolation, the grounding check and its evaluation |
 | Frontend `vitest` | 52 | Formatters, inputs, live recalculation, request sharing, citations rendering, glossary, shortcuts |
 | Playwright smoke test | 1 | Loads the dashboard, opens the DCF, changes an input, checks that the value updates, and fails on any server error |
 
