@@ -225,16 +225,16 @@ export default function DcfPage() {
           {!r ? (!error && <Loading rows={6} label="Calculating…" />) : (
             <div className={clsx("space-y-3 transition-opacity", loading && "opacity-80", error && "opacity-50")} aria-busy={loading}>
               <StatGrid className="grid-cols-2 md:grid-cols-3 2xl:grid-cols-6">
-                <Stat size="lg" label="Intrinsic value / share" value={<span className="text-[24px] text-accent">{usd(r.value_per_share)}</span>} sub={`WACC ${pct(effectiveWacc, 2)} · ${a.terminal_method === "perpetuity" ? `g ${pct(a.terminal_growth, 1)}` : `${a.exit_multiple.toFixed(1)}x exit`}`} className="border-l-[3px] border-l-accent bg-accent-soft" />
+                <Stat size="lg" label="Intrinsic value / share" value={<span className="text-[24px] text-accent" data-testid="dcf-value-per-share">{usd(r.value_per_share)}</span>} sub={`WACC ${pct(effectiveWacc, 2)} · ${a.terminal_method === "perpetuity" ? `g ${pct(a.terminal_growth, 1)}` : `${a.exit_multiple.toFixed(1)}x exit`}`} className="border-l-[3px] border-l-accent bg-accent-soft" />
                 <Stat size="lg" label="Current price" value={<span className="text-[24px]">{usd(r.current_price)}</span>} sub={d.is_demo ? "demo price" : "last close"} />
                 <Stat size="lg" label="Upside / (downside)" value={<span className="text-[24px]"><Delta value={r.upside} digits={1} /></span>} sub={r.upside !== null ? (r.upside >= 0 ? "model value above price" : "model value below price") : ""} />
                 <Stat size="lg" label="Enterprise value" value={millions(r.enterprise_value)} />
                 <Stat size="lg" label="Equity value" value={millions(r.equity_value)} sub={r.net_debt < 0 ? `incl. net cash ${millions(-r.net_debt)}` : `after net debt ${millions(r.net_debt)}`} />
                 <Stat size="lg" label="Terminal value % EV" value={pct(r.terminal_value_share_of_ev)} tone={r.terminal_value_share_of_ev > 0.8 ? "text-warn-fg" : undefined} sub={r.terminal_value_share_of_ev > 0.8 ? "high: check terminal inputs" : "share of EV from TV"} />
               </StatGrid>
-              {r.warnings.length > 0 && (
+              {(r.warnings?.length ?? 0) > 0 && (
                 <Notice tone="warn"><div className="font-medium">Check these before relying on the value</div>
-                  <ul className="mt-1 list-disc space-y-0.5 pl-4">{r.warnings.map((x) => <li key={x}>{x}</li>)}</ul></Notice>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4">{r.warnings?.map((x) => <li key={x}>{x}</li>)}</ul></Notice>
               )}
 
               <Card title="Free cash flow projection" subtitle="USD millions · click a row to expand its formulas" bodyClass="p-0">
@@ -261,7 +261,7 @@ export default function DcfPage() {
                 </div>
               </Card>
 
-              <ReverseDcf rv={out!.reverse} years={years} />
+              {out?.reverse && <ReverseDcf rv={out.reverse} years={years} />}
 
               <div className="grid gap-3 lg:grid-cols-2">
                 <Card title="Enterprise value build" subtitle="USD millions">
