@@ -37,6 +37,8 @@ def test_distance():
     assert alerts.distance("price_below", 90, 100) == pytest.approx(0.10)   # needs -10%
     assert alerts.distance("upside_above", 0.20, 0.05) == pytest.approx(0.15)  # 15 points of upside to go
     assert alerts.distance("move_abs", 0.03, -0.01) == pytest.approx(0.02)
+    assert alerts.distance("upside_above", 0.10, 0.0) == pytest.approx(0.10)   # zero upside is a value, not missing
+    assert alerts.distance("price_above", 10, 0) is None                        # relative gap from a zero price is undefined
 
 
 def test_edge_triggered_firing(client):

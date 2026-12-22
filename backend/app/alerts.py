@@ -62,9 +62,11 @@ def evaluate(kind: str, threshold: float, snap: dict) -> tuple[float | None, boo
 
 def distance(kind: str, threshold: float, value: float | None) -> float | None:
     """How far the value still has to move to trigger, as a fraction of the current value (0 once met)."""
-    if value is None or value == 0:
+    if value is None:
         return None
     k = KINDS[kind]
+    if k.unit != "pct" and value == 0:     # a relative gap from zero is undefined; percentage gaps are absolute
+        return None
     if k.unit == "pct":  # already a fraction: report the gap in percentage points
         gap = threshold - abs(value) if k.op == "abs>=" else (threshold - value if k.op == ">=" else value - threshold)
         return max(gap, 0.0)
