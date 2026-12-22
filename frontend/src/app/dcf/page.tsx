@@ -320,6 +320,7 @@ export default function DcfPage() {
 
               <Card title="Bull / base / bear scenarios" subtitle="Each scenario shifts the base assumptions; edit shifts and probabilities (must sum to 100%)">
                 <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_400px]">
+                  <div>
                   <Table head={<tr><th>Scenario</th><th className="text-right">Growth Δ</th><th className="text-right">Margin Δ</th><th className="text-right">WACC Δ</th><th className="text-right">g Δ</th><th className="text-right">Multiple Δ</th><th className="text-right">Prob.</th><th className="text-right">Value</th><th className="text-right">Upside</th></tr>}>
                     {scen.map((s, i) => {
                       const res = out!.scenarios.scenarios[i];
@@ -336,6 +337,8 @@ export default function DcfPage() {
                       );
                     })}
                   </Table>
+                  {d?.rationale.scenarios && <p className="mt-2 text-[11.5px] text-muted">Default shifts: {d.rationale.scenarios}</p>}
+                  </div>
                   <div>
                     {mounted && (
                       <ResponsiveContainer width="100%" height={170}>
