@@ -140,3 +140,152 @@ def test_default_assumptions_skip_unreported_years():
     fin = {**fin, "cash_flow": {**fin["cash_flow"], "depreciation_amortization": [None] * 5, "capital_expenditures": [None] * 5}}
     a, why = d.default_assumptions(fin, 100.0, fin["shares_outstanding"], 0.09)
     assert a.da_pct[0] == 0.03 and a.capex_pct[0] == 0.04 and "not reported" in why["capex_pct"]
+
+
+# ---------------------------------------------------------------- terminal value timing (mid-year convention)
+def test_mid_year_perpetuity_value_is_discounted_from_n_minus_half():
+    """Regression test: the perpetuity terminal value used to be discounted N years under the mid-year
+    convention. The Gordon value of a stream arriving mid-year sits at N - 0.5, so it is discounted 1.5
+    years here, not 2 (Wall Street Prep, Breaking Into Wall Street)."""
+    r = dcf.run_dcf(base(mid_year=True))
+    tv = 170.5 * 1.02 / 0.08                                     # 2,173.875
+    ev = 155 / 1.1 ** 0.5 + 170.5 / 1.1 ** 1.5 + tv / 1.1 ** 1.5
+    assert r["terminal_discount_period"] == 1.5
+    assert r["pv_terminal_value"] == pytest.approx(tv / 1.1 ** 1.5)
+    assert r["enterprise_value"] == pytest.approx(ev)
+    assert r["value_per_share"] == pytest.approx((ev - 100) / 10)
+    assert "^1.5" in r["formulas"]["pv_terminal_value"]
+
+
+def test_mid_year_exit_multiple_value_is_discounted_from_year_end():
+    r = dcf.run_dcf(base(mid_year=True, terminal_method="exit_multiple"))
+    assert r["terminal_discount_period"] == 2
+    assert r["pv_terminal_value"] == pytest.approx(302.5 * 10 / 1.1 ** 2)
+
+
+@pytest.mark.parametrize("mid_year", [False, True])
+def test_terminal_methods_agree_when_the_multiple_is_the_implied_one(mid_year):
+    """With the exit multiple set to the multiple implied by g, both methods must give the same EV, and
+    the growth implied by that multiple must be g again: the cross-check is on one timing basis."""
+    perp = dcf.run_dcf(base(mid_year=mid_year))
+    m = perp["cross_check"]["implied_exit_multiple"]
+    exit_ = dcf.run_dcf(base(mid_year=mid_year, terminal_method="exit_multiple", exit_multiple=m))
+    assert exit_["enterprise_value"] == pytest.approx(perp["enterprise_value"])
+    assert exit_["cross_check"]["implied_perpetual_growth"] == pytest.approx(0.02)
+
+
+# ---------------------------------------------------------------- validation and warnings
+@pytest.mark.parametrize("bad", [dict(terminal_method="exit_multiple", exit_multiple=0), dict(revenue_growth=[-1.0, 0.1]),
+                                 dict(ebit_margin=[1.2, 0.2]), dict(capex_pct=[-0.01, 0.05]), dict(wacc=1.0), dict(nwc_pct=1.5)])
+def test_more_invalid_assumptions_are_rejected(bad):
+    with pytest.raises(ValueError):
+        dcf.run_dcf(base(**bad))
+
+
+def test_clean_model_has_no_warnings():
+    assert dcf.run_dcf(base(wacc=0.12))["warnings"] == []
+
+
+def test_warnings_flag_negative_terminal_cash_flow_and_equity():
+    r = dcf.run_dcf(base(ebit_margin=[-0.30, -0.30], net_debt=5000))
+    text = " ".join(r["warnings"])
+    assert "perpetuity terminal value is negative" in text
+    assert "equity value is not positive" in text
+    assert r["value_per_share"] < 0          # still computed: the arithmetic is shown, the warning explains it
+
+
+def test_warnings_flag_growth_above_the_economy():
+    assert any("above long-run nominal GDP" in w for w in dcf.run_dcf(base(terminal_growth=0.05))["warnings"])
+    exit_rich = dcf.run_dcf(base(terminal_method="exit_multiple", exit_multiple=40))
+    assert exit_rich["cross_check"]["implied_perpetual_growth"] > 0.04
+    assert any("exit multiple implies perpetual growth" in w for w in exit_rich["warnings"])
+
+
+def test_non_positive_price_is_ignored():
+    r = dcf.run_dcf(base(current_price=0))
+    assert r["current_price"] is None and r["upside"] is None
+
+
+# ---------------------------------------------------------------- default assumptions
+
+def test_default_exit_multiple_is_the_current_trading_multiple():
+    """Regression test: the default was computed from the projected final-year margin, not the latest
+    reported EBITDA, although the rationale called it the current trading multiple."""
+    from app.data import demo
+    fin = demo.financials("NVTK")
+    inc, cf, bal = fin["income_statement"], fin["cash_flow"], fin["balance_sheet"]
+    price, shares = 200.0, fin["shares_outstanding"]
+    ebitda = inc["operating_income"][-1] + cf["depreciation_amortization"][-1]
+    ev = price * shares + (bal["short_term_debt"][-1] or 0) + (bal["long_term_debt"][-1] or 0) - bal["cash_and_equivalents"][-1]
+    a, why = dcf.default_assumptions(fin, price, shares, 0.09)
+    assert a.exit_multiple == pytest.approx(round(min(30, max(6, ev / ebitda)), 1))
+    assert "EBITDA" in why["exit_multiple"]
+
+
+def test_default_assumptions_cope_with_two_years_of_history():
+    from app.data import demo
+    fin = demo.financials("NVTK")
+    cut = lambda d: {k: (v[-2:] if isinstance(v, list) else v) for k, v in d.items()}  # noqa: E731
+    short = {**fin, "fiscal_years": fin["fiscal_years"][-2:], "period_ends": fin["period_ends"][-2:],
+             "income_statement": cut(fin["income_statement"]), "balance_sheet": cut(fin["balance_sheet"]),
+             "cash_flow": cut(fin["cash_flow"])}
+    a, _ = dcf.default_assumptions(short, 200.0, fin["shares_outstanding"], 0.09)
+    dcf.run_dcf(a)
+
+
+# ---------------------------------------------------------------- reverse DCF
+@pytest.mark.parametrize("g", [-0.05, 0.0, 0.07, 0.25])
+def test_reverse_dcf_recovers_the_growth_behind_a_price(g):
+    a = base(revenue_growth=[0.10, 0.10, 0.10, 0.10, 0.10], ebit_margin=[0.2] * 5, da_pct=[0.05] * 5, capex_pct=[0.05] * 5)
+    price = dcf.run_dcf(dcf.replace(a, revenue_growth=[g] * 5))["value_per_share"]
+    r = dcf.implied_growth(a, price)
+    assert r["available"] and r["implied_growth"] == pytest.approx(g, abs=1e-6)
+    assert r["value_at_implied_growth"] == pytest.approx(price, rel=1e-6)
+    assert r["base_growth_cagr"] == pytest.approx(0.10)
+    assert r["gap_vs_base"] == pytest.approx(g - 0.10, abs=1e-6)
+
+
+def test_reverse_dcf_uses_the_current_price_by_default_and_matches_hand_solution():
+    # One year, no reinvestment: V(g) = [1000(1+g) x 0.2 x 0.75 x (1 + 1/0.08 x 1.02)] / 1.1 / 10 per share.
+    a = base(revenue_growth=[0.0], ebit_margin=[0.2], da_pct=[0.0], capex_pct=[0.0], nwc_pct=0.0, net_debt=0)
+    k = 0.2 * 0.75 * (1 + 1.02 / 0.08) / 1.1 / 10 * 1000      # value per share per unit of revenue index
+    price = 230.0
+    r = dcf.implied_growth(dcf.replace(a, current_price=price))
+    assert r["implied_growth"] == pytest.approx(price / k - 1, abs=1e-6)
+
+
+def test_reverse_dcf_explains_when_no_growth_rate_reaches_the_price():
+    a = base()
+    r = dcf.implied_growth(a, 1e6)
+    assert not r["available"] and "No constant growth rate" in r["reason"] and "always below" in r["reason"]
+    assert not dcf.implied_growth(a, None if a.current_price is None else -1)["available"]
+
+
+def test_reverse_dcf_finds_the_lower_root_when_growth_destroys_value():
+    """If each extra dollar of revenue needs more working capital than it earns, value falls with growth
+    and the solver must still bracket the price rather than assume monotonicity."""
+    a = base(revenue_growth=[0.1] * 3, ebit_margin=[0.10] * 3, da_pct=[0.0] * 3, capex_pct=[0.0] * 3, nwc_pct=0.9)
+    slow = dcf.run_dcf(dcf.replace(a, revenue_growth=[-0.1] * 3))["value_per_share"]
+    flat = dcf.run_dcf(dcf.replace(a, revenue_growth=[0.0] * 3))["value_per_share"]
+    assert 0 < flat < slow                                     # value decreasing in growth
+    target = (slow + flat) / 2
+    r = dcf.implied_growth(a, target)
+    assert r["available"] and -0.1 < r["implied_growth"] < 0.0
+    assert r["value_at_implied_growth"] == pytest.approx(target, rel=1e-6)
+
+
+# ---------------------------------------------------------------- WACC
+def test_wacc_weights_formula_and_warnings():
+    w = compute_wacc(WaccInputs(0.04, 1.2, 0.05, 0.06, 0.25, 800, 200))
+    assert w["warnings"] == []
+    assert "800.0 / 1,000.0 = 0.8000" in w["formula"]["weights"]
+    w = compute_wacc(WaccInputs(0.04, 0.3, 0.05, 0.12, 0.0, 500, 500))   # k_d 12% > k_e 5.5%
+    assert any("cost of debt is above the cost of equity" in x for x in w["warnings"])
+
+
+@pytest.mark.parametrize("bad", [dict(debt_value=-1), dict(tax_rate=1.0), dict(risk_free_rate=4.2), dict(equity_risk_premium=0.9)])
+def test_wacc_rejects_implausible_inputs(bad):
+    x = dict(risk_free_rate=0.04, beta=1.0, equity_risk_premium=0.05, pre_tax_cost_of_debt=0.06, tax_rate=0.25,
+             equity_value=800, debt_value=200)
+    with pytest.raises(ValueError):
+        compute_wacc(WaccInputs(**{**x, **bad}))

@@ -34,6 +34,12 @@ SMALL = ParagraphStyle("Small", parent=BODY, fontSize=7.5, textColor=GREY, leadi
 BANNER = ParagraphStyle("Banner", parent=BODY, textColor=colors.white, backColor=colors.HexColor("#B45309"),
                         borderPadding=4, fontSize=8.5)
 
+ASSUMPTION_LABELS = {
+    "revenue_growth": "Revenue growth", "ebit_margin": "EBIT margin", "tax_rate": "Tax rate", "da_pct": "D&amp;A % of revenue",
+    "capex_pct": "CapEx % of revenue", "nwc_pct": "Working capital % of incremental revenue", "exit_multiple": "Exit multiple",
+    "terminal_growth": "Terminal growth", "net_debt": "Net debt",
+}
+
 
 def _table(rows: list[list], col_widths=None, header=True, align_right_from=1) -> Table:
     t = Table(rows, colWidths=col_widths, repeatRows=1 if header else 0)
@@ -315,7 +321,7 @@ def render_pdf(d: dict) -> bytes:
         s.append(Paragraph(f"<b>{k}.</b> {txt}", BODY))
     s.append(Paragraph("Key assumptions", H2))
     for k, txt in d["dcf_rationale"].items():
-        s.append(Paragraph(f"<b>{k.replace('_', ' ').title()}:</b> {txt}", BODY))
+        s.append(Paragraph(f"<b>{ASSUMPTION_LABELS.get(k, k.replace('_', ' ').capitalize())}:</b> {txt}", BODY))
     for k, txt in d["wacc_notes"].items():
         s.append(Paragraph(f"<b>WACC - {k.replace('_', ' ')}:</b> {txt}", BODY))
 

@@ -88,3 +88,24 @@ def test_comps_requires_peers_and_handles_negative_target_metric():
         comps.run_comps(_snap("T"), [])
     out = comps.run_comps(_snap("T", net_income=-3), [_snap("A")])
     assert {r["multiple"]: r for r in out["implied_prices"]}["pe"]["implied_price_median"] is None
+
+
+def test_implied_price_is_not_meaningful_when_net_debt_exceeds_implied_ev():
+    """EV/EBITDA 10x on EBITDA 12 = EV 120; net debt 150 leaves negative equity, so no implied price."""
+    out = comps.run_comps(_snap("T", ebitda=12, net_debt=150), [_snap("A", ev_ebitda=10.0), _snap("B", ev_ebitda=10.0)])
+    row = {r["multiple"]: r for r in out["implied_prices"]}
+    assert row["ev_ebitda"]["implied_price_median"] is None
+    assert row["pe"]["implied_price_median"] == pytest.approx(15 * 6 / 10)         # equity multiples unaffected
+    assert all(p is None or p > 0 for r in out["implied_prices"] for p in (r["implied_price_low"], r["implied_price_high"]))
+
+
+def test_implied_price_with_zero_shares_is_none():
+    assert comps.implied_price("pe", 15.0, _snap("T", shares=0)) is None
+
+
+@pytest.mark.parametrize("net_debt, words", [(-20.0, "+ 20.0 net cash)"), (20.0, "- 20.0 net debt)")])
+def test_ev_formula_reads_correctly_for_net_cash_and_net_debt(net_debt, words):
+    """The arithmetic shown for an EV multiple is bracketed and never prints a double minus."""
+    out = comps.run_comps(_snap("T", ebitda=12, net_debt=net_debt), [_snap("A", ev_ebitda=10.0), _snap("B", ev_ebitda=10.0)])
+    f = {r["multiple"]: r for r in out["implied_prices"]}["ev_ebitda"]["formula"]
+    assert f.startswith("(10.00x x 12.0 ") and words in f and "- -" not in f

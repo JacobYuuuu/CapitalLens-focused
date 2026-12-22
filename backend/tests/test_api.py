@@ -55,8 +55,6 @@ def test_portfolio_crud_analysis_and_monte_carlo(client):
     bad = client.post("/api/portfolios", json={"name": "x", "holdings": [
         {"ticker": "QNTV", "shares": 1, "purchase_price": 10, "purchase_date": "2021-01-04"}]})
     assert bad.status_code == 422 and "before the first available price" in bad.json()["detail"]
-    mc = client.post("/api/montecarlo", json={"holdings": pf["holdings"], "n_sims": 10000, "horizon_days": 252}).json()
-    assert mc["inputs"]["n_sims"] == 10000 and len(mc["risk"]) == 2
 
 
 def test_assistant_endpoint(client):
@@ -74,9 +72,10 @@ def test_reports(client):
     assert {"Summary", "Income Statement", "DCF", "Comps", "Sources"} <= set(wb.sheetnames)
 
 
-def test_excel_dcf_formulas_reproduce_engine(client, tmp_path):
+@pytest.mark.parametrize("variant", [{}, {"mid_year": True}, {"mid_year": True, "terminal_method": "exit_multiple"}])
+def test_excel_dcf_formulas_reproduce_engine(client, tmp_path, variant):
     formulas = pytest.importorskip("formulas")
-    a = client.get("/api/dcf/MRDV/defaults").json()["assumptions"]
+    a = {**client.get("/api/dcf/MRDV/defaults").json()["assumptions"], **variant}
     xl = client.post("/api/reports", json={"ticker": "MRDV", "format": "xlsx", "dcf": a})
     path = tmp_path / "m.xlsx"
     path.write_bytes(xl.content)
@@ -87,3 +86,14 @@ def test_excel_dcf_formulas_reproduce_engine(client, tmp_path):
     row = next(r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value == "Intrinsic value per share")
     key = next(k for k in sol if k.upper().endswith(f"DCF'!B{row}"))
     assert float(sol[key].value[0, 0]) == pytest.approx(engine, rel=1e-6)
+
+
+def test_pdf_report_states_the_engine_values_and_labels_demo_data(client):
+    """The PDF is read back as text: its DCF value must be the engine's, and fictional data must say so."""
+    fitz = pytest.importorskip("fitz")
+    a = client.get("/api/dcf/NVTK/defaults").json()["assumptions"]
+    engine = client.post("/api/dcf", json=a).json()["result"]
+    pdf = client.post("/api/reports", json={"ticker": "NVTK", "format": "pdf"})
+    text = " ".join(page.get_text() for page in fitz.open(stream=pdf.content, filetype="pdf"))
+    assert f"${engine['value_per_share']:,.2f}" in text
+    assert "Novatek" in text and ("demo" in text.lower() or "fictional" in text.lower())

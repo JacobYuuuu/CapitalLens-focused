@@ -35,38 +35,37 @@ class Field:
     fmt: str            # money | pct | mult | num | text
     description: str
     higher_is_better: bool | None = None
-    pit: bool = False   # can be computed point-in-time for backtests
 
 
 FIELDS: list[Field] = [
     Field("sector", "Sector", "Profile", "text", "GICS sector (live universe) or the demo sector."),
     Field("industry", "Industry", "Profile", "text", "SEC SIC industry description (live) or demo industry."),
     Field("price", "Price", "Market", "money", "Last close or latest intraday quote, USD."),
-    Field("market_cap", "Market cap", "Market", "money", "Price x shares outstanding, USD millions.", pit=True),
+    Field("market_cap", "Market cap", "Market", "money", "Price x shares outstanding, USD millions."),
     Field("enterprise_value", "EV", "Market", "money", "Market cap + total debt - cash, USD millions."),
-    Field("pe", "P/E", "Valuation", "mult", "Price / latest fiscal-year diluted EPS. Not meaningful if EPS <= 0.", False, True),
+    Field("pe", "P/E", "Valuation", "mult", "Price / latest fiscal-year diluted EPS. Not meaningful if EPS <= 0.", False),
     Field("forward_pe", "Fwd P/E", "Valuation", "mult", "Requires analyst EPS estimates; not available from the free data sources used.", False),
     Field("ev_ebitda", "EV/EBITDA", "Valuation", "mult", "Enterprise value / FY EBITDA (operating income + D&A).", False),
-    Field("ps", "P/S", "Valuation", "mult", "Market cap / FY revenue.", False, True),
-    Field("pb", "P/B", "Valuation", "mult", "Market cap / FY-end shareholders' equity.", False, True),
-    Field("fcf_yield", "FCF yield", "Valuation", "pct", "FY free cash flow (CFO - capex) / market cap.", True, True),
-    Field("dividend_yield", "Div. yield", "Valuation", "pct", "Trailing-12-month cash dividends per share / price.", True, True),
+    Field("ps", "P/S", "Valuation", "mult", "Market cap / FY revenue.", False),
+    Field("pb", "P/B", "Valuation", "mult", "Market cap / FY-end shareholders' equity.", False),
+    Field("fcf_yield", "FCF yield", "Valuation", "pct", "FY free cash flow (CFO - capex) / market cap.", True),
+    Field("dividend_yield", "Div. yield", "Valuation", "pct", "Trailing-12-month cash dividends per share / price.", True),
     Field("dcf_upside", "DCF upside", "Valuation", "pct", "Default base-case DCF value per share / price - 1 (model output, not a forecast).", True),
-    Field("revenue_growth", "Rev growth", "Growth", "pct", "FY revenue / prior FY revenue - 1.", True, True),
-    Field("eps_growth", "EPS growth", "Growth", "pct", "FY diluted EPS / prior FY - 1 (None if prior EPS <= 0).", True, True),
-    Field("gross_margin", "Gross mgn", "Profitability", "pct", "FY gross profit / revenue.", True, True),
-    Field("operating_margin", "Op mgn", "Profitability", "pct", "FY operating income / revenue.", True, True),
-    Field("net_margin", "Net mgn", "Profitability", "pct", "FY net income / revenue.", True, True),
-    Field("roe", "ROE", "Returns", "pct", "Net income / average shareholders' equity.", True, True),
+    Field("revenue_growth", "Rev growth", "Growth", "pct", "FY revenue / prior FY revenue - 1.", True),
+    Field("eps_growth", "EPS growth", "Growth", "pct", "FY diluted EPS / prior FY - 1 (None if prior EPS <= 0).", True),
+    Field("gross_margin", "Gross mgn", "Profitability", "pct", "FY gross profit / revenue.", True),
+    Field("operating_margin", "Op mgn", "Profitability", "pct", "FY operating income / revenue.", True),
+    Field("net_margin", "Net mgn", "Profitability", "pct", "FY net income / revenue.", True),
+    Field("roe", "ROE", "Returns", "pct", "Net income / average shareholders' equity.", True),
     Field("roa", "ROA", "Returns", "pct", "Net income / average total assets.", True),
     Field("roic", "ROIC", "Returns", "pct", "NOPAT / average (debt + equity - cash).", True),
-    Field("debt_to_equity", "Debt/Eq", "Balance sheet", "mult", "Total debt / shareholders' equity.", False, True),
+    Field("debt_to_equity", "Debt/Eq", "Balance sheet", "mult", "Total debt / shareholders' equity.", False),
     Field("current_ratio", "Current", "Balance sheet", "mult", "Current assets / current liabilities.", True),
-    Field("beta", "Beta", "Risk", "num", "Raw OLS beta of 1-year daily total returns vs the benchmark.", None, True),
-    Field("volatility", "Volatility", "Risk", "pct", "Annualized std. dev. of 1-year daily total returns.", False, True),
-    Field("momentum_12_1", "Mom 12-1", "Momentum", "pct", "Total return from 12 months to 1 month ago.", True, True),
-    Field("return_6m", "6M return", "Momentum", "pct", "Total return over the last 126 trading days.", True, True),
-    Field("return_1y", "1Y return", "Momentum", "pct", "Total return over the last 252 trading days.", True, True),
+    Field("beta", "Beta", "Risk", "num", "Raw OLS beta of 1-year daily total returns vs the benchmark.", None),
+    Field("volatility", "Volatility", "Risk", "pct", "Annualized std. dev. of 1-year daily total returns.", False),
+    Field("momentum_12_1", "Mom 12-1", "Momentum", "pct", "Total return from 12 months to 1 month ago.", True),
+    Field("return_6m", "6M return", "Momentum", "pct", "Total return over the last 126 trading days.", True),
+    Field("return_1y", "1Y return", "Momentum", "pct", "Total return over the last 252 trading days.", True),
 ]
 FIELD_BY_KEY = {f.key: f for f in FIELDS}
 NUMERIC = {f.key for f in FIELDS if f.fmt != "text"}
@@ -90,8 +89,8 @@ def _ratio(a, b, positive_denominator: bool = True) -> float | None:
 
 
 def _simple_returns(index: pd.Series) -> tuple[np.ndarray, pd.Index]:
-    """pct_change(fill_method=None).dropna() in NumPy: the backtester calls this thousands of times,
-    where pandas' per-call overhead dominated (same values; differences are float rounding only)."""
+    """pct_change(fill_method=None).dropna() in NumPy: the screener calls this once per company on every
+    refresh, where pandas' per-call overhead dominated (same values; differences are float rounding only)."""
     v = index.to_numpy(dtype=float)
     with np.errstate(divide="ignore", invalid="ignore"):
         ret = v[1:] / v[:-1] - 1

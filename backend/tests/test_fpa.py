@@ -217,3 +217,120 @@ def test_driver_model_without_headcount_reports_none_not_zero():
     r = fpa.driver_model(a)
     assert r["headcount"] is None and r["summary"]["ending_headcount"] is None and r["summary"]["revenue_per_fte"] is None
     assert r["operating_profit"] == pytest.approx([60, 60, 60])
+
+
+# ------------------------------------------------------------------ drivers: volume / rate, KPIs, departments
+def with_drivers() -> pd.DataFrame:
+    """tiny() with a subscription line, customer counts and Sales headcount, small enough to check by hand."""
+    df = tiny()
+    df.loc[df["line_item"] == "Product", "line_item"] = "Subscription"
+    extra = [("2026-01", "Budget", "KPI", "", "Customers", 10), ("2026-02", "Budget", "KPI", "", "Customers", 12),
+             ("2026-01", "Actual", "KPI", "", "Customers", 11), ("2026-02", "Actual", "KPI", "", "Customers", 11),
+             ("2026-02", "Actual", "KPI", "", "Churned customers", 1), ("2026-02", "Actual", "KPI", "", "New customers", 1),
+             ("2026-01", "Budget", "Headcount", "Sales", "FTE", 3), ("2026-02", "Budget", "Headcount", "Sales", "FTE", 3),
+             ("2026-01", "Actual", "Headcount", "Sales", "FTE", 2), ("2026-02", "Actual", "Headcount", "Sales", "FTE", 3)]
+    return pd.concat([df, pd.DataFrame(extra, columns=df.columns)], ignore_index=True)
+
+
+def test_volume_rate_split_hand_example():
+    b = fpa.Book(with_drivers())
+    v = fpa.volume_rate(b, ["2026-01", "2026-02"])
+    r = v["revenue"]
+    # customer-months: budget 10 + (10+12)/2 = 21, actual 11 + (11+11)/2 = 22; revenue 225 vs 220
+    assert (r["actual_qty"], r["budget_qty"]) == (22, 21)
+    assert r["budget_rate"] == pytest.approx(220 / 21) and r["actual_rate"] == pytest.approx(225 / 22)
+    assert r["volume_effect"] == pytest.approx(1 * 220 / 21)                       # (22 - 21) x budget ARPU
+    assert r["rate_effect"] == pytest.approx((225 / 22 - 220 / 21) * 22)            # (ARPU change) x actual customers
+    assert r["volume_effect"] + r["rate_effect"] == pytest.approx(5) and r["ties"]
+    p = v["personnel"]["departments"][0]
+    # Sales: FTE-months 5 vs 6, personnel cost 61 vs 60 -> cost per FTE-month 12.2 vs 10
+    assert p["department"] == "Sales" and (p["actual_qty"], p["budget_qty"]) == (5, 6)
+    assert p["volume_effect"] == pytest.approx(-10) and p["rate_effect"] == pytest.approx(11)
+    assert (p["volume_profit_impact"], p["rate_profit_impact"]) == (pytest.approx(10), pytest.approx(-11))   # fewer heads helps profit
+    assert v["personnel"]["total"]["volume_effect"] == pytest.approx(-10) and v["personnel"]["total"]["ties"]
+
+
+def test_volume_rate_reports_why_a_block_is_missing():
+    v = fpa.volume_rate(fpa.Book(tiny()), ["2026-01"])
+    assert v["revenue"] is None and "recurring" in v["revenue_note"]
+    assert v["personnel"] is None and "Headcount" in v["personnel_note"]
+
+
+def test_volume_rate_ties_on_the_demo_dataset_for_every_period():
+    b = fpa.Book(fpa_workspace.demo_rows())
+    for period in ("month", "quarter", "ytd"):
+        v = fpa.volume_rate(b, fpa.fiscal_months(b, b.last_actual, period))
+        assert v["revenue"]["ties"] and v["personnel"]["total"]["ties"]
+        assert all(d["ties"] for d in v["personnel"]["departments"])
+        t = v["personnel"]["total"]
+        assert sum(d["variance"] for d in v["personnel"]["departments"]) == pytest.approx(t["variance"])
+        assert t["volume_effect"] == pytest.approx(sum(d["volume_effect"] for d in v["personnel"]["departments"]))
+        # the blended split plus the mix term reproduces the department sum
+        assert t["blended_volume_effect"] + t["mix_effect"] == pytest.approx(t["volume_effect"])
+        assert t["blended_volume_effect"] + t["blended_rate_effect"] == pytest.approx(t["variance"])
+
+
+def test_kpi_arpu_and_churn_hand_values():
+    b = fpa.Book(with_drivers())
+    k = {s["key"]: s for s in fpa.kpis(b)["series"]}
+    assert k["arpu"]["actual"] == [pytest.approx(110 / 11), pytest.approx(115 / 11)]     # Feb: average of 11 and 11
+    assert k["arpu"]["budget"] == [pytest.approx(100 / 10), pytest.approx(120 / 11)]     # Feb: average of 10 and 12
+    assert k["churn"]["actual"] == [None, pytest.approx(1 / 11)]                          # churned / opening customers
+    assert k["headcount"]["actual"] == [2, 3]
+    assert k["revenue_per_fte"]["actual"][1] == pytest.approx(115 * 12 / 3)
+
+
+def test_department_cost_per_fte_is_annualized_over_average_headcount():
+    b = fpa.Book(with_drivers())
+    sales = next(d for d in fpa.departments(b, ["2026-01", "2026-02"]) if d["department"] == "Sales")
+    assert sales["cost_per_fte"] == pytest.approx(61 / 2.5 * 12 / 2)
+    assert sales["headcount_actual"] == 3 and sales["headcount_budget"] == 3
+
+
+def test_commentary_states_what_moved_with_signs():
+    vt = fpa.variance_table(fpa.Book(tiny()), ["2026-01"])
+    c = fpa.commentary(vt)
+    assert c[0] == "Operating profit was 47 against a budget of 40, a favorable variance of 7; revenue was 10 above budget."
+    assert c[1].startswith("Largest favorable: Product revenue was 10 (10.0%) above budget")
+    assert "Materials cost of revenue was 5 (25.0%) above budget" in c[2]
+
+
+# ------------------------------------------------------------------ periods and forecast accuracy
+def linear(n: int = 6, last_revenue: float | None = None) -> pd.DataFrame:
+    rows = []
+    for i in range(12):
+        m = f"2026-{i + 1:02d}"
+        rows += [(m, "Budget", "Revenue", "", "Product", 100 + 10 * i), (m, "Budget", "Opex", "Sales", "Personnel", 50)]
+        if i < n:
+            rev = last_revenue if (last_revenue is not None and i == n - 1) else 100 + 10 * i
+            rows += [(m, "Actual", "Revenue", "", "Product", rev), (m, "Actual", "Opex", "Sales", "Personnel", 50)]
+    return pd.DataFrame(rows, columns=["month", "scenario", "category", "department", "line_item", "amount"])
+
+
+def test_quarter_and_ytd_periods():
+    b = fpa.Book(linear())
+    assert fpa.fiscal_months(b, "2026-05", "quarter") == ["2026-04", "2026-05"]
+    assert fpa.fiscal_months(b, "2026-03", "quarter") == ["2026-01", "2026-02", "2026-03"]
+    assert fpa.fiscal_months(b, "2026-06", "ytd") == [f"2026-{i:02d}" for i in range(1, 7)]
+
+
+def test_method_accuracy_hand_values():
+    acc = {a["method"]: a for a in fpa.method_accuracy(fpa.Book(linear()), lookback=3, holdout=3)}
+    # trained on 100, 110, 120; tested on 130, 140, 150
+    assert acc["run_rate"]["revenue_mape"] == pytest.approx((20 / 130 + 30 / 140 + 40 / 150) / 3)
+    assert acc["trend"]["revenue_mape"] == pytest.approx(0, abs=1e-9)         # a straight line is recovered exactly
+    assert acc["budget"]["revenue_mape"] == pytest.approx(0) and acc["attainment"]["revenue_mape"] == pytest.approx(0)
+    assert acc["run_rate"]["opex_mape"] == pytest.approx(0)
+
+
+def test_method_accuracy_does_not_divide_by_zero_revenue():
+    acc = fpa.method_accuracy(fpa.Book(linear(last_revenue=0)), lookback=3, holdout=3)
+    assert acc and all(a["revenue_mape"] is None for a in acc)
+    assert all(a["operating_profit_error_pct_revenue"] is not None for a in acc)
+
+
+def test_overview_includes_volume_rate_and_the_material_threshold():
+    b = fpa.Book(fpa_workspace.demo_rows())
+    o = fpa_workspace.overview(b, {"id": "demo"}, None, "month")
+    assert o["volume_rate"]["revenue"]["ties"]
+    assert o["material_threshold"] == pytest.approx(fpa.MATERIAL_SHARE * o["variance"]["revenue_budget"])

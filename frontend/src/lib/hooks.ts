@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { api, ApiError } from "./api";
+import { api, ApiError, sharedGet } from "./api";
+
+export { sharedGet };
 
 interface Result<T> { key: string | null; path?: string | null; data: T | null; error: string | null }
 
@@ -17,12 +19,13 @@ export function useApi<T>(path: string | null, opts?: { refreshMs?: number | nul
   useEffect(() => {
     if (!path || key === null) return;
     let alive = true;
-    api.get<T>(path)
+    // The first load shares a request with other components mounting now; refreshes and reloads always fetch.
+    (nonce === 0 ? sharedGet<T>(path) : api.get<T>(path))
       .then((d) => alive && setRes({ key, path, data: d, error: null }))
       .catch((e: ApiError) => alive && setRes((r) =>
         r.path === path && r.data !== null ? { ...r, key } : { key, path, data: r.data, error: e.message }));
     return () => { alive = false; };
-  }, [path, key]);
+  }, [path, key, nonce]);
   useEffect(() => {
     if (!path || !refreshMs) return;
     const id = setInterval(() => { if (document.visibilityState === "visible") setNonce((n) => n + 1); }, refreshMs);

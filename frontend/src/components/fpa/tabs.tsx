@@ -2,8 +2,8 @@
 /** The five sections of the FP&A workspace. Every figure comes from the backend; nothing here computes financials
  *  beyond formatting, except the waterfall's running totals for drawing. */
 import clsx from "clsx";
-import { Trash2, Upload } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ChevronDown, Trash2, Upload } from "lucide-react";
+import { Fragment, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { axisProps, gridProps, LegendDot, SERIES, textTick, TipCard, useMounted } from "@/components/charts/common";
 import { Button, Card, DataTable, ErrorState, Formula, Loading, Notice, NumInput, PctInput, Segmented, Stat, StatGrid } from "@/components/ui";
@@ -11,7 +11,7 @@ import { api } from "@/lib/api";
 import { fin, pct, signedPct } from "@/lib/format";
 import {
   type Dataset, type Dept, type DriverA, type DriverDefaults, type DriverOut, type Forecast, fmtKpi, type Kpi, kpiGood, type Levers,
-  METHOD_LABELS, monthLabel, type Overview, toBase64, type VarRow, type Waterfall,
+  METHOD_LABELS, monthLabel, type Overview, toBase64, type VarRow, type VolumeRate, type VrSplit, type Waterfall,
 } from "@/lib/fpa";
 import { useApi, useLivePost } from "@/lib/hooks";
 
@@ -34,6 +34,97 @@ function FavFlag({ r }: { r: VarRow }) {
   );
 }
 
+const SUBTOTAL_RULE: Record<string, string> = {
+  total_revenue: "the sum of the revenue lines", total_cogs: "the sum of the cost-of-revenue lines", gross_profit: "total revenue − total cost of revenue",
+  total_opex: "the sum of the departments", operating_profit: "gross profit − total operating expenses",
+};
+const signed = (x: number) => `${x >= 0 ? "+" : "−"}${money(Math.abs(x))}`;
+
+/** The arithmetic behind one row of the variance table, in the order an analyst would check it. */
+function VarianceMath({ r, threshold }: { r: VarRow; threshold: number }) {
+  const pctOk = r.variance_pct !== null && Math.abs(r.variance_pct) >= 0.05;
+  const amtOk = Math.abs(r.variance) >= threshold;
+  return (
+    <div className="num space-y-0.5 text-[11.5px] leading-relaxed text-fg-2">
+      {SUBTOTAL_RULE[r.key] && <div className="text-muted">{r.label} is {SUBTOTAL_RULE[r.key]}.</div>}
+      <div>Variance = actual {money(r.actual)} − budget {money(r.budget)} = <b>{signed(r.variance)}</b></div>
+      <div>Variance % = {signed(r.variance)} ÷ |{money(r.budget)}| = <b>{signedPct(r.variance_pct, 1)}</b>{r.variance_pct === null && " (budget is zero)"}</div>
+      <div>Profit impact = {r.better === "higher" ? "variance" : "−variance (a cost above budget lowers profit)"} = <b>{signed(r.profit_impact)}</b> → {r.favorable === null ? "no variance" : r.favorable ? "favorable" : "unfavorable"}</div>
+      <div>Material if |variance %| ≥ 5% ({pctOk ? "yes" : "no"}) and |variance| ≥ {money(threshold)}, 0.5% of budgeted revenue ({amtOk ? "yes" : "no"}) → <b>{r.material ? "material" : "not material"}</b></div>
+    </div>
+  );
+}
+
+const qty = (x: number) => fin(x, Math.abs(x) < 100 ? 1 : 0);
+const rate = (x: number) => fin(x, Math.abs(x) < 100 ? 2 : 0);
+
+function SplitMath({ s, qLabel, rLabel }: { s: VrSplit; qLabel: string; rLabel: string }) {
+  return (
+    <div className="num space-y-0.5 text-[11.5px] leading-relaxed text-fg-2">
+      <div>Volume = ({qty(s.actual_qty)} − {qty(s.budget_qty)}) {qLabel} × budget {rLabel} {rate(s.budget_rate)} = <b>{signed(s.volume_effect)}</b></div>
+      <div>Rate = ({rate(s.actual_rate)} − {rate(s.budget_rate)}) {rLabel} × actual {qty(s.actual_qty)} {qLabel} = <b>{signed(s.rate_effect)}</b></div>
+      <div>Volume + rate = {signed(s.volume_effect + s.rate_effect)} = variance {signed(s.variance)}{s.ties ? " ✓" : ""}</div>
+    </div>
+  );
+}
+
+function VolumeRateCard({ v, units, period }: { v: VolumeRate; units: string; period: string }) {
+  const tone = (impact: number) => (Math.abs(impact) < 0.5 ? undefined : impact > 0 ? "text-pos" : "text-neg");
+  return (
+    <Card className="mt-3" title="Volume and rate" subtitle={`Why revenue and personnel cost differ from budget, ${period} · ${units}`}>
+      <div className="grid gap-4 2xl:grid-cols-2">
+        <div className="min-w-0">
+          <div className="mb-1.5 text-[12.5px] font-medium text-fg">{v.revenue ? `${v.revenue.line} revenue = customer-months × ARPU` : "Recurring revenue"}</div>
+          {v.revenue ? (
+            <>
+              <table className="tbl dense mb-2">
+                <thead><tr><th /><th className="text-right">Customer-months</th><th className="text-right">ARPU</th><th className="text-right">Revenue</th></tr></thead>
+                <tbody>
+                  <tr><td>Actual</td><td className="num text-right">{qty(v.revenue.actual_qty)}</td><td className="num text-right">{rate(v.revenue.actual_rate)}</td><td className="num text-right">{money(v.revenue.actual)}</td></tr>
+                  <tr><td>Budget</td><td className="num text-right text-muted">{qty(v.revenue.budget_qty)}</td><td className="num text-right text-muted">{rate(v.revenue.budget_rate)}</td><td className="num text-right text-muted">{money(v.revenue.budget)}</td></tr>
+                  <tr className="sub"><td>Effect on revenue</td><td className={clsx("num text-right", tone(v.revenue.volume_profit_impact))}>{signed(v.revenue.volume_effect)}</td><td className={clsx("num text-right", tone(v.revenue.rate_profit_impact))}>{signed(v.revenue.rate_effect)}</td><td className="num text-right">{signed(v.revenue.variance)}</td></tr>
+                </tbody>
+              </table>
+              <SplitMath s={v.revenue} qLabel="customer-months" rLabel="ARPU" />
+            </>
+          ) : <p className="text-[12px] text-muted">{v.revenue_note}</p>}
+        </div>
+        <div className="min-w-0">
+          <div className="mb-1.5 text-[12.5px] font-medium text-fg">Personnel cost = FTE-months × cost per FTE-month</div>
+          {v.personnel ? (
+            <>
+              <div className="overflow-x-auto">
+                <table className="tbl dense mb-2 min-w-[400px]">
+                  <thead><tr><th>Department</th><th className="text-right">FTE-months</th><th className="text-right">Cost / FTE-mo.</th><th className="text-right">Volume</th><th className="text-right">Rate</th><th className="text-right">Variance</th></tr></thead>
+                  <tbody>
+                    {[...v.personnel.departments, { ...v.personnel.total, department: "Total" }].map((d) => (
+                      <tr key={d.department} className={d.department === "Total" ? "sub" : undefined}>
+                        <td>{d.department}</td>
+                        <td className="num text-right leading-tight">{qty(d.actual_qty)}<div className="text-[10.5px] text-faint">{qty(d.budget_qty)}</div></td>
+                        <td className="num text-right leading-tight">{rate(d.actual_rate)}<div className="text-[10.5px] text-faint">{rate(d.budget_rate)}</div></td>
+                        <td className={clsx("num text-right", tone(d.volume_profit_impact))}>{signed(d.volume_effect)}</td>
+                        <td className={clsx("num text-right", tone(d.rate_profit_impact))}>{signed(d.rate_effect)}</td>
+                        <td className="num text-right">{signed(d.variance)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mb-1 text-[11px] text-muted">Actual above budget (grey). A cost above budget keeps its own sign and is coloured red.</p>
+              <div className="num space-y-0.5 text-[11.5px] leading-relaxed text-fg-2">
+                <div>Each department: volume = (actual − budget FTE-months) × budget cost per FTE-month; rate = (actual − budget cost per FTE-month) × actual FTE-months.</div>
+                <div>Total = sum of departments: volume <b>{signed(v.personnel.total.volume_effect)}</b> + rate <b>{signed(v.personnel.total.rate_effect)}</b> = variance {signed(v.personnel.total.variance)}{v.personnel.total.ties ? " ✓" : ""}</div>
+                <div className="text-muted">On blended totals the split would be volume {signed(v.personnel.total.blended_volume_effect)} and rate {signed(v.personnel.total.blended_rate_effect)}. The {signed(v.personnel.total.mix_effect)} difference is mix: heads sitting in teams with a different cost per FTE than the budget&apos;s blend.</div>
+              </div>
+            </>
+          ) : <p className="text-[12px] text-muted">{v.personnel_note}</p>}
+        </div>
+      </div>
+      <div className="mt-2"><Formula label="Convention">{v.convention}</Formula></div>
+    </Card>
+  );
+}
+
 // ------------------------------------------------------------------------------------------------ budget vs actual
 export function BudgetTab({ o }: { o: Overview }) {
   const r = Object.fromEntries(o.variance.rows.map((x) => [x.key, x])) as Record<string, VarRow>;
@@ -41,6 +132,7 @@ export function BudgetTab({ o }: { o: Overview }) {
   const mi = o.months.indexOf(o.month);
   const gm = (x: "actual" | "budget") => r.gross_profit[x] / r.total_revenue[x];
   const [view, setView] = useState<"actual" | "budget" | "variance">("actual");
+  const [openRow, setOpenRow] = useState<string | null>(null);
   const hc = kp.headcount, cu = kp.customers;
   return (
     <>
@@ -56,20 +148,29 @@ export function BudgetTab({ o }: { o: Overview }) {
       </StatGrid>
 
       <div className="grid gap-3 2xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <Card title="Budget vs actual" subtitle={`${periodLabel(o)} · ${o.dataset.units} · F favorable, U unfavorable, dot = material`} bodyClass="p-0">
+        <Card title="Budget vs actual" subtitle={`${periodLabel(o)} · ${o.dataset.units} · F favorable, U unfavorable, dot = material · click a line for its arithmetic`} bodyClass="p-0">
           <div className="overflow-x-auto">
             <table className="tbl dense min-w-[560px]">
               <thead><tr><th /><th className="text-right">Actual</th><th className="text-right">Budget</th><th className="text-right">Variance</th><th className="text-right">Var. %</th><th className="text-center">F / U</th></tr></thead>
               <tbody>
                 {o.variance.rows.map((x) => (
-                  <tr key={x.key} className={clsx(x.level === 1 && "sub", x.level === 2 && "total")}>
-                    <td className={clsx(x.level === 0 && "pl-5")}>{x.label}</td>
-                    <td className="num text-right">{money(x.actual)}</td>
-                    <td className="num text-right text-muted">{money(x.budget)}</td>
-                    <td className={clsx("num text-right", favTone(x.favorable))}>{money(x.variance)}</td>
-                    <td className={clsx("num text-right", favTone(x.favorable))}>{signedPct(x.variance_pct, 1)}</td>
-                    <td className="text-center"><FavFlag r={x} /></td>
-                  </tr>
+                  <Fragment key={x.key}>
+                    <tr className={clsx(x.level === 1 && "sub", x.level === 2 && "total", "cursor-pointer")} onClick={() => setOpenRow(openRow === x.key ? null : x.key)}>
+                      <td className={clsx(x.level === 0 && "pl-5")}>
+                        <button className="inline-flex items-center gap-1 text-left hover:text-accent" aria-expanded={openRow === x.key} onClick={(e) => { e.stopPropagation(); setOpenRow(openRow === x.key ? null : x.key); }}>
+                          <ChevronDown size={11} className={clsx("shrink-0 text-faint transition-transform", openRow === x.key ? "rotate-0" : "-rotate-90")} />{x.label}
+                        </button>
+                      </td>
+                      <td className="num text-right">{money(x.actual)}</td>
+                      <td className="num text-right text-muted">{money(x.budget)}</td>
+                      <td className={clsx("num text-right", favTone(x.favorable))}>{money(x.variance)}</td>
+                      <td className={clsx("num text-right", favTone(x.favorable))}>{signedPct(x.variance_pct, 1)}</td>
+                      <td className="text-center"><FavFlag r={x} /></td>
+                    </tr>
+                    {openRow === x.key && (
+                      <tr><td colSpan={6} className="bg-panel-2 pl-8"><VarianceMath r={x} threshold={o.material_threshold} /></td></tr>
+                    )}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
@@ -95,6 +196,8 @@ export function BudgetTab({ o }: { o: Overview }) {
           </Card>
         </div>
       </div>
+
+      <VolumeRateCard v={o.volume_rate} units={o.dataset.units} period={periodLabel(o)} />
 
       <Card className="mt-3" title="KPI tracking" subtitle="Actual (top) vs budget (grey) by month · green better than budget, red worse" bodyClass="p-0">
         <div className="overflow-x-auto">
@@ -336,7 +439,7 @@ export function ForecastTab({ ds, o }: { ds: string; o: Overview }) {
                 <table className="tbl dense">
                   <thead><tr><th>Method</th><th className="text-right" title="Mean absolute % error of monthly revenue">Revenue error</th><th className="text-right" title="Mean absolute % error of monthly operating expenses">Opex error</th><th className="text-right" title="Mean absolute operating profit error ÷ average revenue">Profit error</th></tr></thead>
                   <tbody>
-                    {[...f.accuracy].sort((a, b) => a.operating_profit_error_pct_revenue - b.operating_profit_error_pct_revenue).map((x) => (
+                    {[...f.accuracy].sort((a, b) => (a.operating_profit_error_pct_revenue ?? Infinity) - (b.operating_profit_error_pct_revenue ?? Infinity)).map((x) => (
                       <tr key={x.method} className={x.method === method ? "bg-accent-soft" : undefined}>
                         <td><button className="hover:text-accent" onClick={() => setMethod(x.method as typeof method)}>{METHOD_LABELS[x.method]}</button></td>
                         <td className="num text-right">{pct(x.revenue_mape, 1)}</td><td className="num text-right">{pct(x.opex_mape, 1)}</td><td className="num text-right">{pct(x.operating_profit_error_pct_revenue, 1)}</td>

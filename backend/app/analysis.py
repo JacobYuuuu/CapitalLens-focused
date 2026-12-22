@@ -8,7 +8,7 @@ import pandas as pd
 from .config import get_settings
 from .data import demo, service
 from .data.live import DataUnavailable
-from .finance import comps, dcf, montecarlo, portfolio
+from .finance import comps, dcf, portfolio
 from .finance.ratios import compute_ratios, total_debt, valuation_multiples
 from .finance.wacc import WaccInputs, compute_wacc
 
@@ -47,7 +47,8 @@ def wacc_defaults(ticker: str) -> tuple[WaccInputs, dict]:
         "beta": f"{beta['method']}; {beta['observations']} daily observations vs {beta['benchmark']} "
                 f"(raw {beta['raw_beta']:.2f}).",
         "pre_tax_cost_of_debt": "Latest interest expense / average total debt, bounded to [3%, 12%].",
-        "tax_rate": "3-year average effective tax rate, bounded to [10%, 30%].",
+        "tax_rate": "3-year average effective tax rate, bounded to [10%, 30%]. Many analysts use the statutory marginal rate "
+                    "(21% US federal plus state) for the interest tax shield instead; enter it here to compare.",
         "weights": "Equity at market value (price x shares); debt at book value as a market-value proxy.",
     }
     return inputs, {"notes": notes, "beta_estimate": beta}
@@ -70,7 +71,8 @@ def full_dcf(a: dcf.DCFAssumptions, shifts: list[dcf.ScenarioShift] | None = Non
             "sensitivity_alt": dcf.sensitivity(
                 dcf.DCFAssumptions(**{**asdict(a), "terminal_method":
                                       "exit_multiple" if a.terminal_method == "perpetuity" else "perpetuity"})),
-            "scenarios": dcf.scenarios(a, shifts)}
+            "scenarios": dcf.scenarios(a, shifts),
+            "reverse": dcf.implied_growth(a)}
 
 
 def comps_for(ticker: str, peers: list[str] | None = None) -> dict:
@@ -130,16 +132,3 @@ def analyze_portfolio(holdings: list[dict]) -> tuple[dict, str]:
     res["benchmark"] = {"ticker": bench, "name": demo.INDICES[bench]["name"] if bench in demo.INDICES else service.LIVE_INDEX_PROXIES.get(bench, bench)}
     res["is_demo"] = all(service.is_demo(t) for t in tickers)
     return res, bench
-
-
-def monte_carlo(holdings: list[dict], horizon_days: int, n_sims: int, method: str, lookback_years: float,
-                annual_return_override: float | None, annual_vol_override: float | None, seed: int | None,
-                initial_value: float | None = None) -> dict:
-    res, _ = analyze_portfolio(holdings)
-    rets = res["_daily_returns"]
-    rets = rets[rets.index > rets.index[-1] - pd.Timedelta(days=int(365 * lookback_years))]
-    value = initial_value or res["summary"]["total_value"]
-    out = montecarlo.simulate(rets, res["_weights"], value, horizon_days, n_sims, method, seed=seed,
-                              annual_return_override=annual_return_override, annual_vol_override=annual_vol_override)
-    out["is_demo"] = res["is_demo"]
-    return out

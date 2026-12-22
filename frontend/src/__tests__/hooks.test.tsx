@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useApi, useLivePost, useLocalStorage } from "@/lib/hooks";
+import { api } from "@/lib/api";
+import { sharedGet, useApi, useLivePost, useLocalStorage } from "@/lib/hooks";
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.useRealTimers(); });
 
@@ -29,6 +30,21 @@ describe("useLocalStorage", () => {
 
 describe("useApi", () => {
   beforeEach(() => { vi.stubGlobal("fetch", vi.fn()); });
+  it("shares a GET between components and refetches after any write", async () => {
+    vi.mocked(fetch).mockImplementation(async () => jsonResponse({ v: 1 }));
+    function Two() {
+      const a = useApi<{ v: number }>("/shared"), b = useApi<{ v: number }>("/shared");
+      return <span data-testid="s">{a.data && b.data ? "both" : "waiting"}</span>;
+    }
+    render(<Two />);
+    expect((await screen.findByText("both")).textContent).toBe("both");
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+    await sharedGet("/shared");
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);     // within two seconds the result is shared
+    await api.post("/anything", {});                       // any write clears it
+    await sharedGet("/shared");
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3);
+  });
   function Probe({ path }: { path: string }) {
     const { data, error, loading } = useApi<{ v: number }>(path);
     return <span data-testid="o">{loading ? "loading" : error ? `error:${error}` : `v=${data?.v}`}</span>;

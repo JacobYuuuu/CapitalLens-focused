@@ -3,7 +3,7 @@
 import type { Num } from "./api";
 import { millions, mult, num, pct, usd } from "./format";
 
-export interface ScreenField { key: string; label: string; group: string; fmt: "money" | "pct" | "mult" | "num" | "text"; description: string; higher_is_better: boolean | null; pit: boolean }
+export interface ScreenField { key: string; label: string; group: string; fmt: "money" | "pct" | "mult" | "num" | "text"; description: string; higher_is_better: boolean | null }
 export interface Filter { field: string; op?: ">=" | "<=" | ">" | "<"; value: number | string[] | null }
 export type ScreenRow = { ticker: string; name: string; sector: string | null; industry: string | null; price: number; as_of: string; is_demo: boolean; dcf_error?: string } & Record<string, Num | string | boolean | undefined | null>;
 

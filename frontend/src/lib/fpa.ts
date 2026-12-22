@@ -14,10 +14,19 @@ export interface Dept {
   headcount_actual: number | null; headcount_budget: number | null; cost_per_fte: number | null;
   monthly_actual: (number | null)[]; monthly_budget: (number | null)[];
 }
+export interface VrSplit {
+  actual_qty: number; budget_qty: number; actual_rate: number; budget_rate: number; actual: number; budget: number; variance: number;
+  volume_effect: number; rate_effect: number; volume_profit_impact: number; rate_profit_impact: number; ties: boolean;
+}
+export interface VolumeRate {
+  convention: string; months: string[];
+  revenue: (VrSplit & { line: string; quantity: string; rate: string }) | null; revenue_note: string | null;
+  personnel: { quantity: string; rate: string; total: VrSplit & { blended_volume_effect: number; blended_rate_effect: number; mix_effect: number }; departments: (VrSplit & { department: string })[]; lines: string[] } | null; personnel_note: string | null;
+}
 export interface StatementLine { key: string; label: string; kind: string; better: string; level: number; actual: (number | null)[]; budget: (number | null)[] }
 export interface Overview {
   dataset: Dataset; months: string[]; actual_months: string[]; last_actual: string; month: string; period: "month" | "quarter" | "ytd"; period_months: string[];
-  variance: { months: string[]; rows: VarRow[] }; waterfall: Waterfall; commentary: string[]; departments: Dept[];
+  variance: { months: string[]; rows: VarRow[]; revenue_budget: number }; volume_rate: VolumeRate; material_threshold: number; waterfall: Waterfall; commentary: string[]; departments: Dept[];
   headcount: { available: boolean; months: string[]; departments: { department: string; actual: (number | null)[]; budget: (number | null)[] }[] };
   kpis: { months: string[]; series: Kpi[] }; statement: { months: string[]; last_actual: string; lines: StatementLine[] }; material_rule: string;
 }
@@ -26,7 +35,7 @@ export interface Forecast {
   method: string; description: string; horizon: number; lookback: number; months: string[]; history_months: string[];
   history: Record<"total_revenue" | "total_opex" | "operating_profit", number[]>; budget_path: Record<"total_revenue" | "operating_profit", (number | null)[]>;
   lines: ForecastLine[]; fiscal_year: { months: string[]; closed: string[]; remaining: string[] };
-  accuracy: { method: string; months: string[]; revenue_mape: number; opex_mape: number | null; operating_profit_error_pct_revenue: number }[];
+  accuracy: { method: string; months: string[]; revenue_mape: number | null; opex_mape: number | null; operating_profit_error_pct_revenue: number | null }[];
 }
 export interface DeptPlan { name: string; start_headcount: number; hires_per_month: number; attrition_annual: number; cost_per_fte: number; non_personnel_monthly: number; non_personnel_growth: number }
 export interface DriverA {

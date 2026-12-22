@@ -66,12 +66,13 @@ def implied_price(multiple_key: str, multiple: float | None, target: dict) -> fl
         return None
     cfg = MULTIPLES[multiple_key]
     metric = target[cfg["metric"]]
-    if metric is None or metric <= 0:
+    if metric is None or metric <= 0 or not target.get("shares"):
         return None
     value = multiple * metric
     if cfg["kind"] == "ev":
-        value -= target["net_debt"]
-    return value / target["shares"]
+        value -= target["net_debt"] or 0.0
+    # Net debt above the implied enterprise value leaves no equity: not meaningful, rather than a negative price.
+    return value / target["shares"] if value > 0 else None
 
 
 def run_comps(target: dict, peers: list[dict]) -> dict:
@@ -94,8 +95,9 @@ def run_comps(target: dict, peers: list[dict]) -> dict:
         }
         if row["implied_price_median"] is not None:
             row["formula"] = (
-                f"{s['median']:.2f}x x {target[cfg['metric']]:,.1f}"
-                + (f" - {target['net_debt']:,.1f} net debt" if cfg["kind"] == "ev" else "")
+                (f"({s['median']:.2f}x x {target[cfg['metric']]:,.1f}"
+                 + (f" - {target['net_debt']:,.1f} net debt)" if target["net_debt"] >= 0 else f" + {-target['net_debt']:,.1f} net cash)")
+                 if cfg["kind"] == "ev" else f"{s['median']:.2f}x x {target[cfg['metric']]:,.1f}")
                 + f" / {target['shares']:,.2f} shares = {row['implied_price_median']:,.2f}"
             )
         implied.append(row)

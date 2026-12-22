@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app.finance import montecarlo, portfolio, timeseries as ts
+from app.finance import portfolio, timeseries as ts
 
 EMPTY = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
 
@@ -100,48 +100,12 @@ def test_purchase_before_listing_is_rejected():
         portfolio.analyze([portfolio.Holding("A", 1, 1, "2020-01-01")], {"A": _data(a)}, _data(a), {}, 0.0)
 
 
-def _returns(n=500, seed=3):
-    rng = np.random.default_rng(seed)
-    idx = pd.bdate_range("2022-01-03", periods=n)
-    m = rng.normal(0.0004, 0.01, n)
-    return pd.DataFrame({"A": m + rng.normal(0, 0.005, n), "B": 0.5 * m + rng.normal(0, 0.008, n)}, index=idx)
-
-
-@pytest.mark.parametrize("method", ["normal", "student_t", "bootstrap"])
-def test_monte_carlo_outputs_are_coherent(method):
-    out = montecarlo.simulate(_returns(), {"A": 0.6, "B": 0.4}, 100_000, 252, n_sims=10_000, method=method, seed=7)
-    pc = out["terminal"]["percentiles"]
-    assert pc["p5"] < pc["p25"] < pc["p50"] < pc["p75"] < pc["p95"]
-    for r in out["risk"]:
-        assert r["cvar"] >= r["var"]
-    assert out["risk"][1]["var"] >= out["risk"][0]["var"]          # 99% VaR >= 95% VaR
-    assert sum(h["count"] for h in out["histogram"]) == 10_000
-    assert out["fan_chart"][0]["p50"] == pytest.approx(100_000)
-
-
-def test_monte_carlo_matches_analytic_normal_moments():
-    # single asset with known daily log-return distribution -> terminal log wealth ~ N(T mu, T sigma^2)
-    rng = np.random.default_rng(0)
-    idx = pd.bdate_range("2015-01-01", periods=3000)
-    r = pd.DataFrame({"A": np.expm1(rng.normal(0.0003, 0.01, 3000))}, index=idx)
-    out = montecarlo.simulate(r, {"A": 1.0}, 1.0, 252, n_sims=20_000, method="normal", seed=1)
-    mu = np.log1p(r["A"]).mean(); sd = np.log1p(r["A"]).std(ddof=1)
-    expected_median = np.exp(252 * mu)
-    assert out["terminal"]["median"] == pytest.approx(expected_median, rel=0.01)
-    from scipy.stats import norm
-    var95 = 1 - np.exp(252 * mu + norm.ppf(0.05) * sd * np.sqrt(252))
-    assert out["risk"][0]["var"] == pytest.approx(var95, rel=0.05)
-
-
-def test_monte_carlo_overrides_and_validation():
-    out = montecarlo.simulate(_returns(), {"A": 1, "B": 1}, 1000, 126, n_sims=2000, seed=1,
-                              annual_return_override=0.05, annual_vol_override=0.30)
-    assert out["assumptions"]["simulated_annual_volatility"] == pytest.approx(0.30)
-    assert out["inputs"]["weights"] == {"A": 0.5, "B": 0.5}
-    with pytest.raises(ValueError):
-        montecarlo.simulate(_returns(), {"A": 1}, 1000, 0)
-    with pytest.raises(ValueError):
-        montecarlo.simulate(_returns(30), {"A": 1}, 1000, 10)
-    a = montecarlo.simulate(_returns(), {"A": 1}, 1000, 20, n_sims=500, seed=9)
-    b = montecarlo.simulate(_returns(), {"A": 1}, 1000, 20, n_sims=500, seed=9)
-    assert a["terminal"] == b["terminal"]          # reproducible with a seed
+@pytest.mark.parametrize("buy_day, expected", [(19, 10.0), (20, 0.0)])
+def test_dividend_goes_to_holders_before_the_ex_date(buy_day, expected):
+    """A purchase on the ex-date is made at the ex-dividend price, so the seller keeps that dividend."""
+    idx = pd.bdate_range("2023-01-02", periods=40)
+    px = pd.Series(50.0, index=idx)
+    divs = pd.Series([1.0], index=pd.DatetimeIndex([idx[20]]))
+    res = portfolio.analyze([portfolio.Holding("S", 10, 50.0, idx[buy_day].date().isoformat())], {"S": _data(px, divs)},
+                            _data(px), {"S": "X"}, 0.0)
+    assert res["positions"][0]["dividends_received"] == pytest.approx(expected)

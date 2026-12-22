@@ -26,14 +26,44 @@ interface Assumptions {
 }
 interface Scenario { name: string; growth_shift: number; margin_shift: number; wacc_shift: number; terminal_growth_shift: number; exit_multiple_shift: number; probability: number }
 interface WaccInputs { risk_free_rate: number; beta: number; equity_risk_premium: number; pre_tax_cost_of_debt: number; tax_rate: number; equity_value: number; debt_value: number; size_premium: number }
-interface WaccOut { cost_of_equity: number; after_tax_cost_of_debt: number; weight_equity: number; weight_debt: number; wacc: number; formula: Record<string, string> }
+interface WaccOut { cost_of_equity: number; after_tax_cost_of_debt: number; weight_equity: number; weight_debt: number; wacc: number; formula: Record<string, string>; warnings?: string[] }
 interface Defaults { assumptions: Assumptions; rationale: Record<string, string>; wacc_inputs: WaccInputs; wacc: WaccOut; wacc_notes: Record<string, string>; scenarios: Scenario[]; is_demo: boolean; source: Source; fiscal_years: number[] }
 interface Projection { year: number; revenue: number; revenue_growth: number; ebit: number; ebit_margin: number; taxes: number; nopat: number; da: number; capex: number; change_nwc: number; ebitda: number; ufcf: number; discount_period: number; discount_factor: number; pv_ufcf: number; formulas: Record<string, string> }
 interface Sens { wacc: number[]; second_axis: "terminal_growth" | "exit_multiple"; second_values: number[]; values: (number | null)[][] }
+interface Reverse {
+  available: boolean; price: number | null; projection_years: number; base_growth_cagr: number; search_range: [number, number]; held_constant: string[];
+  reason?: string; implied_growth?: number; gap_vs_base?: number; value_at_implied_growth?: number; final_year_revenue?: number; base_final_year_revenue?: number;
+  multiple_solutions?: boolean; formula?: string;
+}
 interface DcfOut {
-  result: { projections: Projection[]; sum_pv_fcf: number; terminal_value: number; pv_terminal_value: number; terminal_value_share_of_ev: number; enterprise_value: number; net_debt: number; equity_value: number; value_per_share: number; current_price: number | null; upside: number | null; cross_check: { perpetuity_tv: number | null; exit_multiple_tv: number; implied_exit_multiple: number | null; implied_perpetual_growth: number | null }; formulas: Record<string, string | null> };
+  result: { projections: Projection[]; sum_pv_fcf: number; terminal_value: number; terminal_discount_period: number; pv_terminal_value: number; terminal_value_share_of_ev: number; enterprise_value: number; net_debt: number; equity_value: number; value_per_share: number; current_price: number | null; upside: number | null; cross_check: { perpetuity_tv: number | null; exit_multiple_tv: number; implied_exit_multiple: number | null; implied_perpetual_growth: number | null; timing_note: string | null }; warnings: string[]; formulas: Record<string, string | null> };
   sensitivity: Sens; sensitivity_alt: Sens;
   scenarios: { scenarios: (Scenario & { value_per_share: number | null; upside: number | null; error: string | null })[]; probability_weighted_value: number | null; note: string | null };
+  reverse: Reverse;
+}
+
+/** Reverse DCF: the constant revenue growth at which the model value equals the market price. */
+function ReverseDcf({ rv, years }: { rv: Reverse; years: string[] }) {
+  const span = `${years[0]}–${years[years.length - 1]}`;
+  return (
+    <Card title="Reverse DCF: growth implied by the price" subtitle={`Constant annual revenue growth over ${span} that makes the model value equal the market price · everything else held as entered`}>
+      {!rv.available ? <Notice tone="warn">{rv.reason}</Notice> : (
+        <div className="space-y-2.5">
+          <div className="grid grid-cols-3 gap-2 text-[12.5px]">
+            <div><div className="t-label">Market-implied</div><div className="num text-[20px] font-semibold text-accent">{pct(rv.implied_growth!, 1)}</div><div className="text-[11px] text-muted">a year, {rv.projection_years} years</div></div>
+            <div><div className="t-label">Your base case</div><div className="num text-[20px] font-semibold">{pct(rv.base_growth_cagr, 1)}</div><div className="text-[11px] text-muted">compound annual</div></div>
+            <div><div className="t-label">Gap</div><div className={clsx("num text-[20px] font-semibold", rv.gap_vs_base! > 0 ? "text-warn-fg" : "text-pos")}>{rv.gap_vs_base! > 0 ? "+" : ""}{(rv.gap_vs_base! * 100).toFixed(1)} pts</div><div className="text-[11px] text-muted">implied − base</div></div>
+          </div>
+          <p className="text-[12.5px] leading-relaxed text-fg-2">
+            At {usd(rv.price)} the market is pricing revenue growth of {pct(rv.implied_growth!, 1)} a year, reaching {millions(rv.final_year_revenue!)} by {years[years.length - 1]} versus {millions(rv.base_final_year_revenue!)} in your base case.{" "}
+            {rv.gap_vs_base! > 0.005 ? "The price needs faster growth than you assume, which is why the model shows downside." : rv.gap_vs_base! < -0.005 ? "The price needs slower growth than you assume, which is why the model shows upside." : "The price is consistent with your growth assumption."}
+          </p>
+          {rv.multiple_solutions && <Notice tone="warn">More than one growth rate gives this price, because faster growth needs more reinvestment than it earns at these margins; the lowest is shown.</Notice>}
+          <Formula label="Show the solve">{rv.formula}<div className="mt-1 text-muted">Held constant: {rv.held_constant.join(", ")}. Solved by scanning {pct(rv.search_range[0], 0)} to {pct(rv.search_range[1], 0)} for a sign change, then bisection.</div></Formula>
+        </div>
+      )}
+    </Card>
+  );
 }
 
 const ROWS: [keyof Projection, string, "money" | "pct" | "df"][] = [
@@ -116,6 +146,16 @@ export default function DcfPage() {
           {new Date(imported.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. WACC and the terminal value are this page&apos;s own. Reset to defaults to discard them.
         </Notice></div>
       )}
+      {r && (
+        // On phones the strip stays under the sticky header, so the value is in view while inputs are edited.
+        <div className="sticky top-14 z-20 mb-3 rounded-md bg-panel shadow-sm md:static md:bg-transparent md:shadow-none xl:hidden">
+        <a href="#dcf-outputs" className="grid grid-cols-3 gap-2 rounded-md border border-line border-l-[3px] border-l-accent bg-accent-soft px-3 py-2" aria-label="Jump to the valuation results">
+          <span><span className="t-label block">Value / share</span><span className="num text-[17px] font-semibold text-accent">{usd(r.value_per_share)}</span></span>
+          <span><span className="t-label block">Price</span><span className="num text-[17px] font-semibold">{usd(r.current_price)}</span></span>
+          <span><span className="t-label block">Upside</span><span className="num text-[17px] font-semibold"><Delta value={r.upside} digits={1} /></span></span>
+        </a>
+        </div>
+      )}
       <div className="grid gap-3 xl:grid-cols-[460px_minmax(0,1fr)]">
         {/* ------------------------------------------------ assumptions */}
         <div className="min-w-0 space-y-3">
@@ -156,7 +196,7 @@ export default function DcfPage() {
               <Field label="Equity risk premium" hint={d.wacc_notes.equity_risk_premium}><PctInput ariaLabel="ERP" value={w.equity_risk_premium} step={0.25} onChange={(v) => setW({ ...w, equity_risk_premium: v })} /></Field>
               <Field label="Size / specific premium"><PctInput ariaLabel="Size premium" value={w.size_premium} step={0.25} onChange={(v) => setW({ ...w, size_premium: v })} /></Field>
               <Field label="Pre-tax cost of debt" hint={d.wacc_notes.pre_tax_cost_of_debt}><PctInput ariaLabel="Cost of debt" value={w.pre_tax_cost_of_debt} step={0.1} onChange={(v) => setW({ ...w, pre_tax_cost_of_debt: v })} /></Field>
-              <Field label="Marginal tax rate" hint={d.wacc_notes.tax_rate}><PctInput ariaLabel="WACC tax" value={w.tax_rate} onChange={(v) => setW({ ...w, tax_rate: v })} /></Field>
+              <Field label="Tax rate (interest shield)" hint={d.wacc_notes.tax_rate}><PctInput ariaLabel="WACC tax" value={w.tax_rate} onChange={(v) => setW({ ...w, tax_rate: v })} /></Field>
               <Field label="Equity value, market ($m)" hint={d.wacc_notes.weights}><NumInput ariaLabel="Equity value" value={w.equity_value} step={1000} onChange={(v) => setW({ ...w, equity_value: v })} /></Field>
               <Field label="Debt value ($m)"><NumInput ariaLabel="Debt value" value={w.debt_value} step={100} onChange={(v) => setW({ ...w, debt_value: v })} /></Field>
             </div>
@@ -169,7 +209,8 @@ export default function DcfPage() {
                   <span className="text-muted">Weights E / D</span><span className="num text-right">{pct(wOut.weight_equity)} / {pct(wOut.weight_debt)}</span>
                   <span className="border-t border-line pt-1 font-semibold">WACC</span><span className="num border-t border-line pt-1 text-right font-semibold text-accent">{pct(wOut.wacc, 2)}</span>
                 </div>
-                <Formula label="Show WACC formulas">{Object.entries(wOut.formula).map(([k, f]) => <div key={k}>{k}: {f}</div>)}</Formula>
+                <Formula label="Show WACC formulas">{Object.entries(wOut.formula).map(([k, f]) => <div key={k}>{k.replaceAll("_", " ")}: {f}</div>)}</Formula>
+                {wOut.warnings?.map((x) => <div key={x} className="text-[11.5px] text-warn-fg">{x}</div>)}
               </div>
             )}
             <div className="mt-2.5 space-y-1.5">
@@ -180,18 +221,24 @@ export default function DcfPage() {
         </div>
 
         {/* ------------------------------------------------ outputs */}
-        <div className="min-w-0 space-y-3">
-          {error && <ErrorState message={error} />}
-          {!r ? <Loading rows={6} label="Calculating…" /> : (
-            <div className={clsx("space-y-3 transition-opacity", loading && "opacity-80")}>
+        <div id="dcf-outputs" className="min-w-0 scroll-mt-40 space-y-3">
+          {error && (r
+            ? <div role="alert"><Notice tone="warn"><b>These inputs can&apos;t be valued:</b> {error} The outputs below are from the last valid inputs.</Notice></div>
+            : <ErrorState message={error} />)}
+          {!r ? (!error && <Loading rows={6} label="Calculating…" />) : (
+            <div className={clsx("space-y-3 transition-opacity", loading && "opacity-80", error && "opacity-50")} aria-busy={loading}>
               <StatGrid className="grid-cols-2 md:grid-cols-3 2xl:grid-cols-6">
-                <Stat size="lg" label="Intrinsic value / share" value={<span className="text-[24px] text-accent">{usd(r.value_per_share)}</span>} sub={`WACC ${pct(effectiveWacc, 2)} · ${a.terminal_method === "perpetuity" ? `g ${pct(a.terminal_growth, 1)}` : `${a.exit_multiple.toFixed(1)}x exit`}`} className="border-l-[3px] border-l-accent bg-accent-soft" />
+                <Stat size="lg" label="Value per share" value={<span className="text-[24px] text-accent" data-testid="dcf-value-per-share">{usd(r.value_per_share)}</span>} sub={`WACC ${pct(effectiveWacc, 2)} · ${a.terminal_method === "perpetuity" ? `g ${pct(a.terminal_growth, 1)}` : `${a.exit_multiple.toFixed(1)}x exit`}`} className="border-l-[3px] border-l-accent bg-accent-soft" />
                 <Stat size="lg" label="Current price" value={<span className="text-[24px]">{usd(r.current_price)}</span>} sub={d.is_demo ? "demo price" : "last close"} />
                 <Stat size="lg" label="Upside / (downside)" value={<span className="text-[24px]"><Delta value={r.upside} digits={1} /></span>} sub={r.upside !== null ? (r.upside >= 0 ? "model value above price" : "model value below price") : ""} />
                 <Stat size="lg" label="Enterprise value" value={millions(r.enterprise_value)} />
                 <Stat size="lg" label="Equity value" value={millions(r.equity_value)} sub={r.net_debt < 0 ? `incl. net cash ${millions(-r.net_debt)}` : `after net debt ${millions(r.net_debt)}`} />
                 <Stat size="lg" label="Terminal value % EV" value={pct(r.terminal_value_share_of_ev)} tone={r.terminal_value_share_of_ev > 0.8 ? "text-warn-fg" : undefined} sub={r.terminal_value_share_of_ev > 0.8 ? "high: check terminal inputs" : "share of EV from TV"} />
               </StatGrid>
+              {(r.warnings?.length ?? 0) > 0 && (
+                <Notice tone="warn"><div className="font-medium">Check these before relying on the value</div>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4">{r.warnings?.map((x) => <li key={x}>{x}</li>)}</ul></Notice>
+              )}
 
               <Card title="Free cash flow projection" subtitle="USD millions · click a row to expand its formulas" bodyClass="p-0">
                 <Table dense head={<tr><th>USD m</th>{r.projections.map((p) => <th key={p.year} className="text-right">FY{p.year}E</th>)}</tr>}>
@@ -209,13 +256,15 @@ export default function DcfPage() {
                 </Table>
                 <div className="grid gap-1 border-t border-line px-3 py-2 md:grid-cols-3">
                   <Formula label="Terminal value">{r.formulas.terminal_value}</Formula>
-                  <Formula label="PV of terminal value">{r.formulas.pv_terminal_value}</Formula>
+                  <Formula label="PV of terminal value">{r.formulas.pv_terminal_value}{a.mid_year && <div className="mt-1 text-muted">{a.terminal_method === "perpetuity" ? "Mid-year convention: a perpetuity of mid-year cash flows is worth this value at year N − 0.5, so it is discounted half a year less." : "Mid-year convention: an exit multiple values the business at the end of year N, so it is discounted the full N years."}</div>}</Formula>
                   <Formula label="Enterprise value">{r.formulas.enterprise_value}</Formula>
                   <Formula label="Equity value">{r.formulas.equity_value}</Formula>
                   <Formula label="Value per share">{r.formulas.value_per_share}</Formula>
                   {r.formulas.upside && <Formula label="Upside vs market price">{r.formulas.upside}</Formula>}
                 </div>
               </Card>
+
+              {out?.reverse && <ReverseDcf rv={out.reverse} years={years} />}
 
               <div className="grid gap-3 lg:grid-cols-2">
                 <Card title="Enterprise value build" subtitle="USD millions">
@@ -240,6 +289,11 @@ export default function DcfPage() {
                     <span className="border-t border-line pt-1.5 text-fg-2">Implied exit multiple (from g)</span><span className="num border-t border-line pt-1.5 text-right">{mult(r.cross_check.implied_exit_multiple)}</span>
                     <span className="text-fg-2">Implied perpetual growth (from multiple)</span><span className="num text-right">{pct(r.cross_check.implied_perpetual_growth, 2)}</span>
                   </div>
+                  <div className="mt-2 space-y-1">
+                    {r.formulas.implied_exit_multiple && <Formula label="Implied exit multiple">{r.formulas.implied_exit_multiple}</Formula>}
+                    {r.formulas.implied_perpetual_growth && <Formula label="Implied perpetual growth">{r.formulas.implied_perpetual_growth}</Formula>}
+                  </div>
+                  {r.cross_check.timing_note && <p className="mt-2 text-[11.5px] text-muted">{r.cross_check.timing_note}</p>}
                   <div className="mt-2.5"><Notice>If the implied perpetual growth from the exit multiple exceeds long-run nominal GDP growth (~2–4%), the multiple embeds optimistic assumptions. Conversely, a very low implied multiple suggests the perpetuity inputs are conservative.</Notice></div>
                 </Card>
               </div>

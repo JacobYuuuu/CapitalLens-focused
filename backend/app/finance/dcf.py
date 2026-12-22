@@ -10,10 +10,18 @@ Per projection year t (t = 1..N):
     UFCF_t     = NOPAT_t + D&A_t - CapEx_t - dNWC_t
     PV_t       = UFCF_t / (1 + WACC)^(t - 0.5 if mid-year else t)
 
-Terminal value at year N:
+Terminal value:
     Perpetuity growth: TV = UFCF_N x (1 + g) / (WACC - g)          (requires WACC > g)
     Exit multiple:     TV = EBITDA_N x EV/EBITDA multiple
-    PV(TV) = TV / (1 + WACC)^N
+    PV(TV) = TV / (1 + WACC)^T, where T = N, except T = N - 0.5 for the perpetuity method under the
+    mid-year convention.
+
+Why the two methods are discounted differently under the mid-year convention: the Gordon formula
+values a stream that keeps arriving in the middle of each year (N + 0.5, N + 1.5, ...), so the value
+it produces sits at N - 0.5. An exit multiple prices the business at a point in time, the end of
+year N, so it is discounted the full N years. (Wall Street Prep, Breaking Into Wall Street and FE
+Training all teach this; a minority of models also discount the exit value at N - 0.5, which is
+why it is listed as a convention in docs/walkthrough.md.) Without the mid-year convention both use N.
 
 Enterprise value = sum(PV_t) + PV(TV)
 Equity value     = Enterprise value - net debt     (net debt = total debt - cash)
@@ -21,7 +29,7 @@ Value per share  = Equity value / diluted shares outstanding
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, replace
 
 import numpy as np
 
@@ -62,9 +70,21 @@ class DCFAssumptions:
             raise ValueError("WACC must be positive.")
         if self.terminal_method not in ("perpetuity", "exit_multiple"):
             raise ValueError("terminal_method must be 'perpetuity' or 'exit_multiple'.")
+        if self.wacc >= 1:
+            raise ValueError("WACC must be below 100%.")
+        if any(g <= -1 for g in self.revenue_growth):
+            raise ValueError("Revenue growth must be above -100% in every year.")
+        if any(not -1 < m < 1 for m in self.ebit_margin):
+            raise ValueError("EBIT margin must be between -100% and 100%.")
+        if any(x < 0 for x in self.da_pct + self.capex_pct):
+            raise ValueError("D&A and CapEx percentages cannot be negative.")
+        if not -1 < self.nwc_pct < 1:
+            raise ValueError("Working capital must be between -100% and 100% of incremental revenue.")
         if self.terminal_method == "perpetuity" and self.terminal_growth >= self.wacc:
             raise ValueError("Terminal growth must be below WACC for the perpetuity-growth method "
                              "(otherwise the Gordon growth formula diverges).")
+        if self.terminal_method == "exit_multiple" and self.exit_multiple <= 0:
+            raise ValueError("The exit multiple must be positive.")
 
 
 @dataclass
@@ -96,9 +116,43 @@ def gordon_terminal_value(fcf_n: float, wacc: float, g: float) -> float:
 
 
 def implied_perpetual_growth(tv: float, fcf_n: float, wacc: float) -> float | None:
-    """Solve TV = FCF(1+g)/(WACC-g) for g."""
+    """Solve TV = FCF(1+g)/(WACC-g) for g:  g = (TV x WACC - FCF) / (TV + FCF)."""
     denom = tv + fcf_n
     return None if denom == 0 else (tv * wacc - fcf_n) / denom
+
+
+def tv_discount_period(a: "DCFAssumptions") -> float:
+    """Years over which the terminal value is discounted (see the module docstring)."""
+    n = len(a.revenue_growth)
+    return n - 0.5 if a.mid_year and a.terminal_method == "perpetuity" else float(n)
+
+
+TV_SHARE_WARNING = 0.85        # terminal value above this share of EV
+LONG_RUN_GROWTH_CAP = 0.04     # terminal growth above long-run nominal GDP growth
+
+
+def _warnings(a: "DCFAssumptions", last: dict, tv: float, ev: float, equity: float, implied_g: float | None) -> list[str]:
+    """Plain-language flags for results that are valid arithmetic but deserve a second look."""
+    out = []
+    if last["ufcf"] <= 0 and a.terminal_method == "perpetuity":
+        out.append(f"Final-year free cash flow is {last['ufcf']:,.1f}, so the perpetuity terminal value is "
+                   f"{'negative' if last['ufcf'] < 0 else 'zero'}: the model assumes the company never turns cash positive. "
+                   "Raise the final-year margin, or use the exit-multiple method.")
+    if a.terminal_method == "exit_multiple" and last["ebitda"] <= 0:
+        out.append("Final-year EBITDA is not positive, so an EV/EBITDA exit multiple is not meaningful.")
+    if ev > 0 and tv * discount_factor(a.wacc, tv_discount_period(a)) / ev > TV_SHARE_WARNING:
+        out.append(f"More than {TV_SHARE_WARNING:.0%} of enterprise value comes from the terminal value; "
+                   "the result depends mostly on WACC and the terminal assumptions (see the sensitivity grids).")
+    if a.terminal_method == "perpetuity" and a.terminal_growth > LONG_RUN_GROWTH_CAP:
+        out.append(f"Terminal growth of {a.terminal_growth:.1%} is above long-run nominal GDP growth (about 2-4%); "
+                   "no company can outgrow the economy forever.")
+    if a.terminal_method == "exit_multiple" and implied_g is not None and implied_g > LONG_RUN_GROWTH_CAP:
+        out.append(f"The exit multiple implies perpetual growth of {implied_g:.1%}, above long-run nominal GDP growth; "
+                   "the multiple may be optimistic for a mature company.")
+    if equity <= 0:
+        out.append("Net debt exceeds enterprise value, so the modelled equity value is not positive; "
+                   "a negative value per share is not a price target.")
+    return out
 
 
 def run_dcf(a: DCFAssumptions) -> dict:
@@ -141,16 +195,24 @@ def run_dcf(a: DCFAssumptions) -> dict:
         prev_rev = rev
 
     last = rows[-1]
-    df_n = discount_factor(a.wacc, n)
-    # both terminal methods are always computed so they can cross-check each other
+    # Both terminal methods are always computed so they can cross-check each other.
     tv_perp = gordon_terminal_value(last["ufcf"], a.wacc, a.terminal_growth) if a.terminal_growth < a.wacc else None
     tv_exit = last["ebitda"] * a.exit_multiple
     tv = tv_perp if a.terminal_method == "perpetuity" else tv_exit
-    pv_tv = tv * df_n
+    t_tv = tv_discount_period(a)
+    df_tv = discount_factor(a.wacc, t_tv)
+    pv_tv = tv * df_tv
     ev = sum_pv + pv_tv
     equity = ev - a.net_debt
     per_share = equity / a.shares_outstanding
-    upside = None if not a.current_price else per_share / a.current_price - 1
+    price = a.current_price if a.current_price and a.current_price > 0 else None
+    upside = None if price is None else per_share / price - 1
+
+    # Cross-check on one timing basis. Under the mid-year convention the Gordon value sits at N - 0.5 and
+    # the exit value at N, so each is rolled half a year before it is compared with the other.
+    half = (1 + a.wacc) ** 0.5 if a.mid_year else 1.0
+    implied_mult = (tv_perp * half / last["ebitda"]) if tv_perp is not None and last["ebitda"] > 0 else None
+    implied_g = implied_perpetual_growth(tv_exit / half, last["ufcf"], a.wacc)
 
     if a.terminal_method == "perpetuity":
         tv_formula = (f"{last['ufcf']:,.1f} x (1 + {a.terminal_growth:.2%}) / "
@@ -163,27 +225,35 @@ def run_dcf(a: DCFAssumptions) -> dict:
         "projections": rows,
         "sum_pv_fcf": sum_pv,
         "terminal_value": tv,
+        "terminal_discount_period": t_tv,
         "pv_terminal_value": pv_tv,
         "terminal_value_share_of_ev": pv_tv / ev if ev else None,
         "enterprise_value": ev,
         "net_debt": a.net_debt,
         "equity_value": equity,
         "value_per_share": per_share,
-        "current_price": a.current_price,
+        "current_price": price,
         "upside": upside,
         "cross_check": {
             "perpetuity_tv": tv_perp,
             "exit_multiple_tv": tv_exit,
-            "implied_exit_multiple": (tv_perp / last["ebitda"]) if tv_perp and last["ebitda"] > 0 else None,
-            "implied_perpetual_growth": implied_perpetual_growth(tv_exit, last["ufcf"], a.wacc),
+            "implied_exit_multiple": implied_mult,
+            "implied_perpetual_growth": implied_g,
+            "timing_note": ("Mid-year convention: the perpetuity value (at year N - 0.5) is rolled forward half a year "
+                            "before it is compared with the exit-multiple value (at year N).") if a.mid_year else None,
         },
+        "warnings": _warnings(a, last, tv, ev, equity, implied_g),
         "formulas": {
             "terminal_value": tv_formula,
-            "pv_terminal_value": f"{tv:,.1f} / (1 + {a.wacc:.2%})^{n} = {pv_tv:,.1f}",
+            "pv_terminal_value": f"{tv:,.1f} / (1 + {a.wacc:.2%})^{t_tv:g} = {pv_tv:,.1f}",
             "enterprise_value": f"{sum_pv:,.1f} + {pv_tv:,.1f} = {ev:,.1f}",
             "equity_value": f"{ev:,.1f} - {a.net_debt:,.1f} (net debt) = {equity:,.1f}",
             "value_per_share": f"{equity:,.1f} / {a.shares_outstanding:,.2f} = {per_share:,.2f}",
-            "upside": (f"{per_share:,.2f} / {a.current_price:,.2f} - 1 = {upside:.2%}" if upside is not None else None),
+            "upside": (f"{per_share:,.2f} / {price:,.2f} - 1 = {upside:.2%}" if upside is not None else None),
+            "implied_exit_multiple": (f"{tv_perp:,.1f}" + (f" x (1 + {a.wacc:.2%})^0.5" if a.mid_year else "")
+                                      + f" / {last['ebitda']:,.1f} = {implied_mult:.2f}x") if implied_mult is not None else None,
+            "implied_perpetual_growth": (f"({tv_exit / half:,.1f} x {a.wacc:.2%} - {last['ufcf']:,.1f}) / "
+                                         f"({tv_exit / half:,.1f} + {last['ufcf']:,.1f}) = {implied_g:.2%}") if implied_g is not None else None,
         },
     }
 
@@ -241,6 +311,77 @@ def scenarios(a: DCFAssumptions, shifts: list[ScenarioShift] | None = None) -> d
             "note": None if weighted is not None else "Scenario probabilities must sum to 100% for a weighted value."}
 
 
+# --------------------------------------------------------------- reverse DCF
+REVERSE_GROWTH_RANGE = (-0.30, 0.60)
+
+
+def implied_growth(a: DCFAssumptions, price: float | None = None, lo: float = REVERSE_GROWTH_RANGE[0],
+                   hi: float = REVERSE_GROWTH_RANGE[1], tol: float = 1e-7) -> dict:
+    """Reverse DCF: the constant annual revenue growth over the projection period at which the model's
+    value per share equals the market price, with every other input (margins, reinvestment, WACC,
+    terminal assumptions) held as entered.
+
+    Value per share is not guaranteed to rise with growth: when each extra dollar of revenue needs more
+    capex and working capital than it earns, faster growth destroys value. So the solver scans the range
+    on a grid for a sign change of V(g) - price, then bisects inside the first bracket it finds."""
+    price = price if price is not None else a.current_price
+    n = len(a.revenue_growth)
+    base_cagr = float(np.prod([1 + g for g in a.revenue_growth]) ** (1 / n) - 1)
+    out = {"available": False, "price": price, "projection_years": n, "base_growth_cagr": base_cagr,
+           "search_range": [lo, hi], "held_constant": ["EBIT margin path", "D&A and CapEx % of revenue", "working capital %",
+                                                       "tax rate", "WACC", "terminal assumptions", "net debt", "shares"]}
+    if not price or price <= 0:
+        return {**out, "reason": "A positive market price is needed to solve for implied growth."}
+
+    def f(g: float) -> float | None:
+        v = _value(replace(a, revenue_growth=[g] * n))
+        return None if v is None else v - price
+
+    grid = [lo + (hi - lo) * k / 90 for k in range(91)]
+    vals = [f(g) for g in grid]
+    bracket = None
+    for (g0, v0), (g1, v1) in zip(zip(grid, vals), zip(grid[1:], vals[1:])):
+        if v0 is None or v1 is None:
+            continue
+        if v0 == 0:
+            bracket = (g0, g0)
+            break
+        if v0 * v1 < 0:
+            bracket = (g0, g1)
+            break
+    if bracket is None:
+        finite = [(g, v) for g, v in zip(grid, vals) if v is not None]
+        if not finite:
+            return {**out, "reason": "The model is invalid across the whole growth range (check the terminal inputs)."}
+        v_lo, v_hi = finite[0][1] + price, finite[-1][1] + price
+        side = "above" if min(v_lo, v_hi) > price else "below"
+        return {**out, "reason": (f"No constant growth rate between {lo:.0%} and {hi:.0%} reaches the price of ${price:,.2f}: "
+                                  f"the model value runs from ${v_lo:,.2f} to ${v_hi:,.2f}, always {side} it.")}
+    a0, b0 = bracket
+    fa = f(a0)
+    for _ in range(200):
+        if b0 - a0 < tol:
+            break
+        mid = (a0 + b0) / 2
+        fm = f(mid)
+        if fm is None:
+            break
+        if (fm < 0) == (fa < 0):
+            a0, fa = mid, fm
+        else:
+            b0 = mid
+    g = (a0 + b0) / 2
+    solved = run_dcf(replace(a, revenue_growth=[g] * n))
+    sign_changes = sum(1 for v0, v1 in zip(vals, vals[1:]) if v0 is not None and v1 is not None and v0 * v1 < 0)
+    return {**out, "available": True, "implied_growth": g, "gap_vs_base": g - base_cagr,
+            "value_at_implied_growth": solved["value_per_share"],
+            "final_year_revenue": solved["projections"][-1]["revenue"],
+            "base_final_year_revenue": run_dcf(a)["projections"][-1]["revenue"],
+            "multiple_solutions": sign_changes > 1,
+            "formula": (f"Solve V(g) = ${price:,.2f} for a constant growth g: V({g:.2%}) = ${solved['value_per_share']:,.2f}; "
+                        f"revenue {a.base_revenue:,.1f} x (1 + {g:.2%})^{n} = {solved['projections'][-1]['revenue']:,.1f}")}
+
+
 # --------------------------------------------------------------- default assumptions
 def _clip(x: float, lo: float, hi: float) -> float:
     return float(min(hi, max(lo, x)))
@@ -251,6 +392,9 @@ def _ratios(nums, dens, sign: float = 1.0) -> list[float]:
     return [sign * n / d for n, d in zip(nums, dens) if n is not None and d]
 
 
+HISTORICAL_GROWTH_BOUNDS = (-0.05, 0.35)   # starting growth is the 3-year average, clipped to this range
+
+
 def default_assumptions(fin: dict, price: float, shares: float, wacc: float, years: int = 5,
                         terminal_growth: float = 0.025) -> tuple[DCFAssumptions, dict]:
     """Derive starting assumptions from reported history. Every default is computed from the
@@ -259,7 +403,7 @@ def default_assumptions(fin: dict, price: float, shares: float, wacc: float, yea
     rev = inc["revenue"]
     last3 = slice(-3, None)
     growth_hist = [rev[i] / rev[i - 1] - 1 for i in range(1, len(rev)) if rev[i - 1] and rev[i] is not None]
-    g0 = _clip(float(np.mean(growth_hist[-3:])) if growth_hist else 0.05, -0.05, 0.35)
+    g0 = _clip(float(np.mean(growth_hist[-3:])) if growth_hist else 0.05, *HISTORICAL_GROWTH_BOUNDS)
     # linear fade from recent growth toward a mature rate (2x terminal growth) by the final year
     g_end = max(terminal_growth * 2, min(g0, 0.06))
     growth = [g0 + (g_end - g0) * i / max(1, years - 1) for i in range(years)]
@@ -279,9 +423,11 @@ def default_assumptions(fin: dict, price: float, shares: float, wacc: float, yea
     wc = cf.get("change_in_working_capital")
     nwc_vals = []
     if wc:
-        for i in range(len(rev) - 3, len(rev)):
+        for i in range(max(1, len(rev) - 3), len(rev)):
+            if rev[i] is None or rev[i - 1] is None or wc[i] is None:
+                continue
             d_rev = rev[i] - rev[i - 1]
-            if i > 0 and d_rev and wc[i] is not None and abs(d_rev) > 1e-9:
+            if abs(d_rev) > 1e-9:
                 nwc_vals.append(-wc[i] / d_rev)
     nwc_pct = _clip(float(np.median(nwc_vals)) if nwc_vals else 0.05, -0.2, 0.4)
 
@@ -290,9 +436,13 @@ def default_assumptions(fin: dict, price: float, shares: float, wacc: float, yea
 
     debt = (bal.get("short_term_debt", [0])[-1] or 0) + (bal.get("long_term_debt", [0])[-1] or 0)
     cash = bal.get("cash_and_equivalents", [0])[-1] or 0
-    ebitda_n = rev[-1] * margin[-1] + rev[-1] * da_pct
+    # Current trading EV / EBITDA, from the latest reported year (not from projected margins).
+    op_now = inc["operating_income"][-1]
+    da_now = da[-1] if da[-1] is not None else rev[-1] * da_pct
+    ebitda_now = op_now + da_now if op_now is not None else None
     ev_now = price * shares + debt - cash
-    exit_mult = _clip(ev_now / ebitda_n, 6.0, 30.0) if ebitda_n > 0 else 15.0
+    raw_mult = ev_now / ebitda_now if ebitda_now and ebitda_now > 0 else None
+    exit_mult = _clip(raw_mult, 6.0, 30.0) if raw_mult is not None else 15.0
 
     a = DCFAssumptions(
         base_revenue=rev[-1], revenue_growth=growth, ebit_margin=margin, tax_rate=tax,
@@ -301,7 +451,7 @@ def default_assumptions(fin: dict, price: float, shares: float, wacc: float, yea
         shares_outstanding=shares, current_price=price, base_year=fin["fiscal_years"][-1],
     )
     rationale = {
-        "revenue_growth": f"Starts at the 3-year average historical growth ({g0:.1%}, capped to [-5%, 35%]) and fades linearly to {g_end:.1%}.",
+        "revenue_growth": f"Starts at the 3-year average historical growth ({g0:.1%}, capped to [{HISTORICAL_GROWTH_BOUNDS[0]:.0%}, {HISTORICAL_GROWTH_BOUNDS[1]:.0%}]) and fades linearly to {g_end:.1%}.",
         "ebit_margin": f"3-year average operating margin ({m:.1%})" + ("" if m > 0.02 else ", improving linearly to 10% (loss-making today)."),
         "tax_rate": f"3-year average effective tax rate, bounded to [10%, 30%] ({tax:.1%}).",
         "da_pct": (f"3-year average D&A / revenue ({da_pct:.1%})." + (f" Averaged over the {len(da_hist)} year(s) the filer reported." if 0 < len(da_hist) < 3 else "")
@@ -309,7 +459,9 @@ def default_assumptions(fin: dict, price: float, shares: float, wacc: float, yea
         "capex_pct": (f"3-year average capital expenditures / revenue ({capex_pct:.1%})." if capex_hist
                       else "Capital expenditures are not reported in the filings; 4.0% of revenue assumed - review this input."),
         "nwc_pct": f"Median historical change in NWC per $ of revenue growth ({nwc_pct:.1%}).",
-        "exit_multiple": f"Current trading EV/EBITDA, bounded to [6x, 30x] ({exit_mult:.1f}x).",
+        "exit_multiple": (f"Current trading EV/EBITDA: EV {ev_now:,.0f} / FY{fin['fiscal_years'][-1]} EBITDA {ebitda_now:,.0f} = {raw_mult:.1f}x"
+                          + (f", bounded to [6x, 30x] ({exit_mult:.1f}x)." if exit_mult != raw_mult else ".")
+                          if raw_mult is not None else "EBITDA is not positive, so the current multiple is not meaningful; 15.0x assumed - review this input."),
         "terminal_growth": f"{terminal_growth:.1%}: a long-run nominal GDP-like rate; should not exceed long-term economic growth.",
         "net_debt": f"Total debt {debt:,.0f} less cash {cash:,.0f} from the latest balance sheet.",
     }

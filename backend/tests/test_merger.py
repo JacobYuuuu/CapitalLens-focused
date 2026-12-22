@@ -192,3 +192,14 @@ def test_warnings_for_oversized_and_loss_making_deals():
     assert any("market value" in x for x in w)
     assert any("negative" in x for x in w)
     assert run_merger(hand_deal())["checks"]["warnings"] == []
+
+
+def test_fractional_amortization_life_charges_the_remainder_in_the_last_year():
+    """Intangibles of 0.4 x (1,250 - 750) = 200 over 2.5 years: 80, 80, 40. The old code charged 80 three times."""
+    acq = Party("ACQ", "Acquirer", price=50, shares=100, net_income=[400] * 4, revenue=4000, ebitda=700, cash=400, debt=300, book_equity=2000)
+    tgt = Party("TGT", "Target", price=20, shares=50, net_income=[100] * 4, revenue=1000, ebitda=200, cash=50, debt=150, book_equity=750)
+    d = hand_deal(acquirer=acq, target=tgt, synergy_phase=[1.0] * 4, integration_costs=[40, 0, 0, 0],
+                  intangibles_life=2.5, financing_fee_years=2.5)
+    rows = run_merger(d)["years"]
+    assert [r["intangible_amortization"] for r in rows] == pytest.approx([80, 80, 40, 0])
+    assert sum(r["fee_amortization"] for r in rows) == pytest.approx(125)          # all of the financing fees, no more

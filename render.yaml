@@ -3,7 +3,7 @@
 # sets PUBLIC_DEMO=true, so it serves only the fictional demonstration data.
 services:
   - type: web
-    name: capitallens
+    name: capitallens-focused
     runtime: docker
     plan: free
     dockerfilePath: ./deploy/Dockerfile

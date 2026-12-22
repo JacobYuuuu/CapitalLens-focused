@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyScreen, csvFor, fmtField, inputScale, type ScreenField, type ScreenRow } from "@/lib/screener";
 
-const F = (key: string, fmt: ScreenField["fmt"]): ScreenField => ({ key, label: key, group: "g", fmt, description: "", higher_is_better: null, pit: false });
+const F = (key: string, fmt: ScreenField["fmt"]): ScreenField => ({ key, label: key, group: "g", fmt, description: "", higher_is_better: null });
 const fields = { pe: F("pe", "mult"), sector: F("sector", "text"), roic: F("roic", "pct"), market_cap: F("market_cap", "money") };
 const row = (ticker: string, extra: Record<string, unknown>) => ({ ticker, name: ticker, sector: null, industry: null, price: 10, as_of: "2026-12-18", is_demo: true, ...extra }) as ScreenRow;
 const rows = [row("A", { pe: 10, sector: "Energy", roic: 0.2 }), row("B", { pe: null, sector: "Energy", roic: 0.1 }), row("C", { pe: 30, sector: "Utilities", roic: null })];

@@ -25,6 +25,47 @@ def mult(x: float | None) -> str:
     return "NM" if x is None else f"{x:.1f}x"
 
 
+# Thresholds the rule-based analyst screens for risks. They are judgment calls, not facts, so they are
+# published as a source the response cites rather than hidden in code.
+SCREENS = {
+    "debt_to_equity_above": 1.5,
+    "interest_coverage_below": 5.0,
+    "current_ratio_below": 1.0,
+    "net_margin_below": 0.03,
+    "operating_margin_change_3y_below": -0.02,
+    "growth_slowdown_more_than": 0.03,
+    "terminal_value_share_above": 0.75,
+    "price_above_dcf_by_more_than": 0.20,
+    "ev_ebitda_premium_to_peers_above": 0.30,
+}
+
+
+def _ratio(a: float | None, b: float | None) -> float | None:
+    return a / b if a is not None and b not in (None, 0) else None
+
+
+def calculations(r: dict) -> dict:
+    """Numbers the analyst derives from the statements, so each one has a source it can cite."""
+    inc, bal, cf = (r["financials"][k] for k in ("income_statement", "balance_sheet", "cash_flow"))
+    rat = r["ratios"]
+    om = rat["operating_margin"]
+    ni, fcf = inc["net_income"][-1], cf.get("free_cash_flow", [None])[-1]
+    return {
+        "fiscal_year": r["financials"]["fiscal_years"][-1],
+        "total_debt": (bal["short_term_debt"][-1] or 0) + (bal["long_term_debt"][-1] or 0),
+        "fcf_conversion": _ratio(fcf, ni) if ni and ni > 0 else None,
+        "roe_to_roa": _ratio(rat["roe"][-1], rat["roa"][-1]),
+        "operating_margin_change_whole_period": (om[-1] - om[0]) if None not in (om[-1], om[0]) else None,
+        "operating_margin_change_3y": (om[-1] - om[-4]) if len(om) >= 4 and None not in (om[-1], om[-4]) else None,
+        "formulas": {
+            "fcf_conversion": "free cash flow / net income",
+            "roe_to_roa": "ROE / ROA = average assets / average equity (the equity multiplier)",
+            "operating_margin_change": "latest operating margin minus the earlier one, in percentage points",
+        },
+        "screening_thresholds": SCREENS,
+    }
+
+
 class Context:
     def __init__(self) -> None:
         self.sources: list[dict] = []
@@ -55,7 +96,9 @@ def company_context(ctx: Context, ticker: str, with_valuation: bool = True) -> d
                           {"quote": {k: q[k] for k in ("price", "change_pct", "return_1y", "return_ytd", "high_52w", "low_52w")},
                            "multiples": r["valuation"]}),
     }
-    out = {"research": r, "ids": ids}
+    out = {"research": r, "ids": ids, "calc": calculations(r)}
+    ids["calc"] = ctx.add(f"{ticker} analyst calculations and screening rules (CapitalLens, derived from the sources above)",
+                          {"name": "CapitalLens rule-based analyst", "kind": "model"}, f"FY{fy[-1]}", out["calc"])
     if with_valuation:
         d = analysis.dcf_defaults(ticker)
         a = dcf.DCFAssumptions(**d["assumptions"])
@@ -66,7 +109,8 @@ def company_context(ctx: Context, ticker: str, with_valuation: bool = True) -> d
                              {"assumptions": asdict(a), "rationale": d["rationale"], "wacc": d["wacc"]["wacc"],
                               "value_per_share": res["value_per_share"], "upside": res["upside"],
                               "enterprise_value": res["enterprise_value"], "terminal_value_share_of_ev": res["terminal_value_share_of_ev"],
-                              "scenarios": sc})
+                              "scenarios": sc,
+                              "default_rules": {"historical_growth_bounds": list(dcf.HISTORICAL_GROWTH_BOUNDS)}})
         out["dcf"] = res
         out["dcf_assumptions"] = a
         out["dcf_rationale"] = d["rationale"]
@@ -77,6 +121,10 @@ def company_context(ctx: Context, ticker: str, with_valuation: bool = True) -> d
             ids["comps"] = ctx.add(f"{ticker} comparable-company analysis vs {', '.join(prof['default_peers'])}",
                                    {"name": "CapitalLens comps model", "kind": "model"}, f"trailing FY{fy[-1]}",
                                    {"target": c["target"], "peers": c["peers"], "implied_prices": c["implied_prices"],
-                                    "blended_implied_price": c["blended_implied_price"]})
+                                    "multiple_stats": c["multiple_stats"], "blended_implied_price": c["blended_implied_price"],
+                                    "blended_upside": c["blended_upside"]})
             out["comps"] = c
+            med, own = c["multiple_stats"]["ev_ebitda"]["median"], r["valuation"]["ev_ebitda"]
+            out["calc"]["ev_ebitda_premium_to_peers"] = own / med - 1 if own and med else None
+            out["calc"]["formulas"]["ev_ebitda_premium_to_peers"] = "own EV/EBITDA / peer median EV/EBITDA - 1"
     return out

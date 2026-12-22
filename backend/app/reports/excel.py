@@ -127,7 +127,8 @@ def _dcf_sheet(wb, d: dict) -> None:
         ("Terminal value - perpetuity growth", f"={last}{R['ufcf']}*(1+{B['g']})/({B['wacc']}-{B['g']})", NUM),
         ("Terminal value - exit multiple", f"={last}{R['ebitda']}*{B['mult']}", NUM),
         ("Terminal value used", f'=IF({B["method"]}="perpetuity",B{v0 + 2},B{v0 + 3})', NUM),
-        ("PV of terminal value", f"=B{v0 + 4}/(1+{B['wacc']})^{n}", NUM),
+        # Mid-year convention: the perpetuity value sits at N - 0.5, an exit-multiple value at N (see finance/dcf.py).
+        ("PV of terminal value", f'=B{v0 + 4}/(1+{B["wacc"]})^({n}-IF(AND({B["mid"]}=1,{B["method"]}="perpetuity"),0.5,0))', NUM),
         ("Enterprise value", f"=B{v0 + 1}+B{v0 + 5}", NUM),
         ("Less: net debt", f"={B['netdebt']}", NUM),
         ("Equity value", f"=B{v0 + 6}-B{v0 + 7}", NUM),
