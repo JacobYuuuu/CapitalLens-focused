@@ -217,3 +217,37 @@ def test_driver_model_without_headcount_reports_none_not_zero():
     r = fpa.driver_model(a)
     assert r["headcount"] is None and r["summary"]["ending_headcount"] is None and r["summary"]["revenue_per_fte"] is None
     assert r["operating_profit"] == pytest.approx([60, 60, 60])
+
+
+# ------------------------------------------------------------------ periods and forecast accuracy
+def linear(n: int = 6, last_revenue: float | None = None) -> pd.DataFrame:
+    rows = []
+    for i in range(12):
+        m = f"2026-{i + 1:02d}"
+        rows += [(m, "Budget", "Revenue", "", "Product", 100 + 10 * i), (m, "Budget", "Opex", "Sales", "Personnel", 50)]
+        if i < n:
+            rev = last_revenue if (last_revenue is not None and i == n - 1) else 100 + 10 * i
+            rows += [(m, "Actual", "Revenue", "", "Product", rev), (m, "Actual", "Opex", "Sales", "Personnel", 50)]
+    return pd.DataFrame(rows, columns=["month", "scenario", "category", "department", "line_item", "amount"])
+
+
+def test_quarter_and_ytd_periods():
+    b = fpa.Book(linear())
+    assert fpa.fiscal_months(b, "2026-05", "quarter") == ["2026-04", "2026-05"]
+    assert fpa.fiscal_months(b, "2026-03", "quarter") == ["2026-01", "2026-02", "2026-03"]
+    assert fpa.fiscal_months(b, "2026-06", "ytd") == [f"2026-{i:02d}" for i in range(1, 7)]
+
+
+def test_method_accuracy_hand_values():
+    acc = {a["method"]: a for a in fpa.method_accuracy(fpa.Book(linear()), lookback=3, holdout=3)}
+    # trained on 100, 110, 120; tested on 130, 140, 150
+    assert acc["run_rate"]["revenue_mape"] == pytest.approx((20 / 130 + 30 / 140 + 40 / 150) / 3)
+    assert acc["trend"]["revenue_mape"] == pytest.approx(0, abs=1e-9)         # a straight line is recovered exactly
+    assert acc["budget"]["revenue_mape"] == pytest.approx(0) and acc["attainment"]["revenue_mape"] == pytest.approx(0)
+    assert acc["run_rate"]["opex_mape"] == pytest.approx(0)
+
+
+def test_method_accuracy_does_not_divide_by_zero_revenue():
+    acc = fpa.method_accuracy(fpa.Book(linear(last_revenue=0)), lookback=3, holdout=3)
+    assert acc and all(a["revenue_mape"] is None for a in acc)
+    assert all(a["operating_profit_error_pct_revenue"] is not None for a in acc)

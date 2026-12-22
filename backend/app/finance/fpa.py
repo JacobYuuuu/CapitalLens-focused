@@ -511,9 +511,10 @@ def method_accuracy(b: Book, lookback: int = 3, holdout: int = 3) -> list[dict]:
         op_err = (fc["operating_profit"].to_numpy() - test["operating_profit"].to_numpy())
         res.append({
             "method": m, "months": list(test.index),
-            "revenue_mape": float(np.mean(np.abs(rev_err) / np.abs(test["total_revenue"].to_numpy()))),
+            "revenue_mape": float(np.mean(np.abs(rev_err) / np.abs(test["total_revenue"].to_numpy()))) if test["total_revenue"].abs().min() > 0 else None,
             "opex_mape": float(np.mean(np.abs(opx_err) / np.abs(test["total_opex"].to_numpy()))) if test["total_opex"].abs().min() > 0 else None,
-            "operating_profit_error_pct_revenue": float(np.mean(np.abs(op_err)) / np.mean(np.abs(test["total_revenue"].to_numpy()))),
+            "operating_profit_error_pct_revenue": (float(np.mean(np.abs(op_err)) / np.mean(np.abs(test["total_revenue"].to_numpy())))
+                                                   if test["total_revenue"].abs().sum() > 0 else None),
         })
     return res
 
