@@ -207,7 +207,7 @@ def run_model(base: BaseBalances, a: ModelAssumptions, max_iter: int = 200, tol:
         r_prev = r
     dep = depreciation_schedule(base, a, capex, revenue)
 
-    years, rows, iterations = [], [], []
+    years, iterations = [], []
     for t in range(n):
         y = {"year": base.year + t + 1}
         rev, cg = revenue[t], cogs[t]
@@ -334,7 +334,7 @@ def to_dcf_inputs(base: BaseBalances, a: ModelAssumptions, out: dict) -> dict:
 
 def historical_rows(fin: dict) -> list[dict]:
     """Reported years mapped onto the model's lines (None where a line was not reported)."""
-    inc, bal, cf = fin["income_statement"], fin["balance_sheet"], fin["cash_flow"]
+    inc, cf = fin["income_statement"], fin["cash_flow"]
 
     def g(src, k, i):
         v = src.get(k)
@@ -441,7 +441,7 @@ def default_assumptions(fin: dict, base: BaseBalances, growth: list[float], cape
     """Starting assumptions from the company's own history (last three years unless noted).
     Revenue growth, CapEx % and the tax rate are the DCF page's defaults, so both models start
     from the same view."""
-    inc, bal, cf = fin["income_statement"], fin["balance_sheet"], fin["cash_flow"]
+    inc, bal = fin["income_statement"], fin["balance_sheet"]
     n = len(growth)
     hist = historical_rows(fin)[-3:]
     has_cogs = base.cogs > 0
