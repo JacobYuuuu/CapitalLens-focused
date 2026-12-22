@@ -70,9 +70,21 @@ class DCFAssumptions:
             raise ValueError("WACC must be positive.")
         if self.terminal_method not in ("perpetuity", "exit_multiple"):
             raise ValueError("terminal_method must be 'perpetuity' or 'exit_multiple'.")
+        if self.wacc >= 1:
+            raise ValueError("WACC must be below 100%.")
+        if any(g <= -1 for g in self.revenue_growth):
+            raise ValueError("Revenue growth must be above -100% in every year.")
+        if any(not -1 < m < 1 for m in self.ebit_margin):
+            raise ValueError("EBIT margin must be between -100% and 100%.")
+        if any(x < 0 for x in self.da_pct + self.capex_pct):
+            raise ValueError("D&A and CapEx percentages cannot be negative.")
+        if not -1 < self.nwc_pct < 1:
+            raise ValueError("Working capital must be between -100% and 100% of incremental revenue.")
         if self.terminal_method == "perpetuity" and self.terminal_growth >= self.wacc:
             raise ValueError("Terminal growth must be below WACC for the perpetuity-growth method "
                              "(otherwise the Gordon growth formula diverges).")
+        if self.terminal_method == "exit_multiple" and self.exit_multiple <= 0:
+            raise ValueError("The exit multiple must be positive.")
 
 
 @dataclass
@@ -113,6 +125,34 @@ def tv_discount_period(a: "DCFAssumptions") -> float:
     """Years over which the terminal value is discounted (see the module docstring)."""
     n = len(a.revenue_growth)
     return n - 0.5 if a.mid_year and a.terminal_method == "perpetuity" else float(n)
+
+
+TV_SHARE_WARNING = 0.85        # terminal value above this share of EV
+LONG_RUN_GROWTH_CAP = 0.04     # terminal growth above long-run nominal GDP growth
+
+
+def _warnings(a: "DCFAssumptions", last: dict, tv: float, ev: float, equity: float, implied_g: float | None) -> list[str]:
+    """Plain-language flags for results that are valid arithmetic but deserve a second look."""
+    out = []
+    if last["ufcf"] <= 0 and a.terminal_method == "perpetuity":
+        out.append(f"Final-year free cash flow is {last['ufcf']:,.1f}, so the perpetuity terminal value is "
+                   f"{'negative' if last['ufcf'] < 0 else 'zero'}: the model assumes the company never turns cash positive. "
+                   "Raise the final-year margin, or use the exit-multiple method.")
+    if a.terminal_method == "exit_multiple" and last["ebitda"] <= 0:
+        out.append("Final-year EBITDA is not positive, so an EV/EBITDA exit multiple is not meaningful.")
+    if ev > 0 and tv * discount_factor(a.wacc, tv_discount_period(a)) / ev > TV_SHARE_WARNING:
+        out.append(f"More than {TV_SHARE_WARNING:.0%} of enterprise value comes from the terminal value; "
+                   "the result depends mostly on WACC and the terminal assumptions (see the sensitivity grids).")
+    if a.terminal_method == "perpetuity" and a.terminal_growth > LONG_RUN_GROWTH_CAP:
+        out.append(f"Terminal growth of {a.terminal_growth:.1%} is above long-run nominal GDP growth (about 2-4%); "
+                   "no company can outgrow the economy forever.")
+    if a.terminal_method == "exit_multiple" and implied_g is not None and implied_g > LONG_RUN_GROWTH_CAP:
+        out.append(f"The exit multiple implies perpetual growth of {implied_g:.1%}, above long-run nominal GDP growth; "
+                   "the multiple may be optimistic for a mature company.")
+    if equity <= 0:
+        out.append("Net debt exceeds enterprise value, so the modelled equity value is not positive; "
+                   "a negative value per share is not a price target.")
+    return out
 
 
 def run_dcf(a: DCFAssumptions) -> dict:
@@ -202,6 +242,7 @@ def run_dcf(a: DCFAssumptions) -> dict:
             "timing_note": ("Mid-year convention: the perpetuity value (at year N - 0.5) is rolled forward half a year "
                             "before it is compared with the exit-multiple value (at year N).") if a.mid_year else None,
         },
+        "warnings": _warnings(a, last, tv, ev, equity, implied_g),
         "formulas": {
             "terminal_value": tv_formula,
             "pv_terminal_value": f"{tv:,.1f} / (1 + {a.wacc:.2%})^{t_tv:g} = {pv_tv:,.1f}",

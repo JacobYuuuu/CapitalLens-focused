@@ -172,3 +172,35 @@ def test_terminal_methods_agree_when_the_multiple_is_the_implied_one(mid_year):
     exit_ = dcf.run_dcf(base(mid_year=mid_year, terminal_method="exit_multiple", exit_multiple=m))
     assert exit_["enterprise_value"] == pytest.approx(perp["enterprise_value"])
     assert exit_["cross_check"]["implied_perpetual_growth"] == pytest.approx(0.02)
+
+
+# ---------------------------------------------------------------- validation and warnings
+@pytest.mark.parametrize("bad", [dict(terminal_method="exit_multiple", exit_multiple=0), dict(revenue_growth=[-1.0, 0.1]),
+                                 dict(ebit_margin=[1.2, 0.2]), dict(capex_pct=[-0.01, 0.05]), dict(wacc=1.0), dict(nwc_pct=1.5)])
+def test_more_invalid_assumptions_are_rejected(bad):
+    with pytest.raises(ValueError):
+        dcf.run_dcf(base(**bad))
+
+
+def test_clean_model_has_no_warnings():
+    assert dcf.run_dcf(base(wacc=0.12))["warnings"] == []
+
+
+def test_warnings_flag_negative_terminal_cash_flow_and_equity():
+    r = dcf.run_dcf(base(ebit_margin=[-0.30, -0.30], net_debt=5000))
+    text = " ".join(r["warnings"])
+    assert "perpetuity terminal value is negative" in text
+    assert "equity value is not positive" in text
+    assert r["value_per_share"] < 0          # still computed: the arithmetic is shown, the warning explains it
+
+
+def test_warnings_flag_growth_above_the_economy():
+    assert any("above long-run nominal GDP" in w for w in dcf.run_dcf(base(terminal_growth=0.05))["warnings"])
+    exit_rich = dcf.run_dcf(base(terminal_method="exit_multiple", exit_multiple=40))
+    assert exit_rich["cross_check"]["implied_perpetual_growth"] > 0.04
+    assert any("exit multiple implies perpetual growth" in w for w in exit_rich["warnings"])
+
+
+def test_non_positive_price_is_ignored():
+    r = dcf.run_dcf(base(current_price=0))
+    assert r["current_price"] is None and r["upside"] is None
