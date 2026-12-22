@@ -157,6 +157,7 @@ def overview(b: fpa.Book, meta: dict, month: str | None, period: str) -> dict:
     return {"dataset": meta, "months": b.budget_months, "actual_months": b.actual_months, "last_actual": b.last_actual,
             "month": m, "period": period, "period_months": months, "variance": vt, "waterfall": fpa.waterfall(b, months),
             "commentary": fpa.commentary(vt), "departments": fpa.departments(b, months), "headcount": fpa.headcount(b),
+            "volume_rate": fpa.volume_rate(b, months), "material_threshold": fpa.MATERIAL_SHARE * abs(vt["revenue_budget"]),
             "kpis": fpa.kpis(b), "statement": fpa.statement(b),
             "material_rule": f"Material: at least {fpa.MATERIAL_PCT:.0%} of budget and {fpa.MATERIAL_SHARE:.1%} of budgeted revenue for the period."}
 
@@ -174,7 +175,7 @@ def driver_defaults(b: fpa.Book, meta: dict) -> dict:
     start = fpa._add_months(b.last_actual, 1)
     a = fpa.DriverAssumptions(start_month=start, months=12)
     cust = fpa._kpi(b, "Actual", "Customers")
-    rec_key = next((f"rev:{x}" for x in b.revenue_items if any(w in x.lower() for w in ("subscri", "recurring", "saas", "licen"))), None)
+    rec_key = fpa.recurring_key(b)
     if cust is not None and rec_key and b.last_actual in cust.index and n >= 4:
         a.revenue_mode = "customers"
         a.start_customers = float(cust[b.last_actual])

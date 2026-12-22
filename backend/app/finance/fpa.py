@@ -245,7 +245,7 @@ def variance_table(b: Book, months: list[str]) -> dict:
             "favorable": None if abs(var) < 1e-9 else impact > 0,
             "material": bool(var_pct is not None and abs(var_pct) >= MATERIAL_PCT and abs(var) >= MATERIAL_SHARE * abs(rev_budget)),
         })
-    return {"months": months, "rows": rows}
+    return {"months": months, "rows": rows, "revenue_budget": float(bud["total_revenue"])}
 
 
 def waterfall(b: Book, months: list[str]) -> dict:
@@ -372,7 +372,7 @@ def kpis(b: Book) -> dict:
         k = _kpi(b, s, name)
         return None if k is None or m not in k.index else float(k[m])
 
-    rec_key = next((f"rev:{x}" for x in b.revenue_items if re.search(r"subscri|recurring|saas|licen", x, re.I)), None)
+    rec_key = recurring_key(b)
     add("revenue", "Revenue", "money", "higher", lambda s, m: fr[s].loc[m, "total_revenue"])
     add("gross_margin", "Gross margin", "pct", "higher", lambda s, m: fr[s].loc[m, "gross_profit"] / fr[s].loc[m, "total_revenue"])
     add("operating_margin", "Operating margin", "pct", "higher", lambda s, m: fr[s].loc[m, "operating_profit"] / fr[s].loc[m, "total_revenue"])
@@ -383,11 +383,7 @@ def kpis(b: Book) -> dict:
     add("customers", "Customers", "count", "higher", lambda s, m: kpi(s, m, "Customers"))
     if rec_key:
         def arpu(s, m):
-            c, prev = kpi(s, m, "Customers"), None
-            i = months.index(m)
-            if i > 0:
-                prev = kpi(s, months[i - 1], "Customers")
-            avg = (c + prev) / 2 if c is not None and prev is not None else c
+            avg = _avg_customers(b, s, m)
             return fr[s].loc[m, rec_key] / avg if avg else None
         add("arpu", "Recurring revenue per customer (monthly)", "money_small", "higher", arpu)
 
@@ -401,6 +397,93 @@ def kpis(b: Book) -> dict:
             prev = c - (new or 0) + ch if c is not None else None
         return ch / prev if prev else None
     add("churn", "Customer churn (monthly)", "pct", "lower", churn)
+    return out
+
+
+def recurring_key(b: Book) -> str | None:
+    """The revenue line that customers x ARPU explains: the first line named like subscription or recurring revenue."""
+    return next((f"rev:{x}" for x in b.revenue_items if re.search(r"subscri|recurring|saas|licen", x, re.I)), None)
+
+
+def _avg_customers(b: Book, scenario: str, m: str) -> float | None:
+    """Average customers in a month: (opening + closing) / 2, where opening is the prior month's closing count.
+    With no prior month in the data, the closing count alone."""
+    k = _kpi(b, scenario, "Customers")
+    if k is None or m not in k.index or _val(k[m]) is None:
+        return None
+    prev = _add_months(m, -1)
+    return (float(k[m]) + float(k[prev])) / 2 if prev in k.index and _val(k[prev]) is not None else float(k[m])
+
+
+def _split(aq: float, bq: float, actual: float, budget: float, better: str) -> dict:
+    ar, br = actual / aq, budget / bq
+    volume, rate = (aq - bq) * br, (ar - br) * aq
+    sign = 1 if better == "higher" else -1
+    return {"actual_qty": aq, "budget_qty": bq, "actual_rate": ar, "budget_rate": br, "actual": actual, "budget": budget,
+            "variance": actual - budget, "volume_effect": volume, "rate_effect": rate,
+            "volume_profit_impact": sign * volume, "rate_profit_impact": sign * rate,
+            "ties": abs(volume + rate - (actual - budget)) <= 1e-6 * max(1.0, abs(actual), abs(budget))}
+
+
+VOLUME_RATE_CONVENTION = (
+    "Volume effect = (actual quantity - budget quantity) x budget rate. Rate effect = (actual rate - budget rate) x "
+    "actual quantity. The two add up exactly to the variance. Some analysts report a third, joint term "
+    "(change in quantity x change in rate) separately; here it sits inside the rate effect.")
+
+
+def volume_rate(b: Book, months: list[str]) -> dict:
+    """Split two variances into a quantity part and a rate part.
+
+    * Recurring revenue = customer-months x revenue per customer-month (ARPU).
+    * Personnel cost, per department = FTE-months x cost per FTE-month (month-end headcount).
+
+    Returns None for a block whose inputs are missing in either scenario, with the reason."""
+    out: dict = {"convention": VOLUME_RATE_CONVENTION, "months": months, "revenue": None, "personnel": None,
+                 "revenue_note": None, "personnel_note": None}
+    rec = recurring_key(b)
+    qty = {s: [_avg_customers(b, s, m) for m in months] for s in ("Actual", "Budget")}
+    if rec is None:
+        out["revenue_note"] = "No subscription or recurring revenue line to explain with customers x ARPU."
+    elif any(q is None for s in qty for q in qty[s]):
+        out["revenue_note"] = "Customers KPI rows are missing for budget or actual in this period."
+    else:
+        aq, bq = sum(qty["Actual"]), sum(qty["Budget"])
+        act, bud = (float(b.frames[s].loc[months, rec].sum()) for s in ("Actual", "Budget"))
+        if aq > 0 and bq > 0:
+            out["revenue"] = {"line": rec[4:], "quantity": "customer-months", "rate": "revenue per customer-month (ARPU)",
+                              **_split(aq, bq, act, bud, "higher")}
+        else:
+            out["revenue_note"] = "Customer counts are zero, so ARPU is undefined."
+
+    hc = {s: _hc(b, s) for s in ("Actual", "Budget")}
+    opex = b.rows[(b.rows["category"] == "Opex") & b.rows["month"].isin(months)]
+    pers = opex[opex["line_item"].map(_is_personnel)]
+    deps = []
+    for d in b.departments:
+        if any(hc[s].empty or d not in hc[s].columns for s in hc):
+            continue
+        fte = {s: hc[s][d].reindex(months) for s in hc}
+        if any(fte[s].isna().any() or fte[s].sum() <= 0 for s in fte):
+            continue
+        cost = {s: float(pers[(pers["department"] == d) & (pers["scenario"] == s)]["amount"].sum()) for s in hc}
+        if cost["Actual"] == 0 and cost["Budget"] == 0:
+            continue
+        deps.append({"department": d, **_split(float(fte["Actual"].sum()), float(fte["Budget"].sum()), cost["Actual"], cost["Budget"], "lower")})
+    if deps:
+        # The total adds the department effects, so the table sums down. Splitting the blended total instead
+        # would put a department-mix term (heads moving between cheaper and dearer teams) into the rate effect.
+        tq = {k: sum(x[k] for x in deps) for k in ("actual_qty", "budget_qty", "actual", "budget")}
+        total = _split(tq["actual_qty"], tq["budget_qty"], tq["actual"], tq["budget"], "lower")
+        total["blended_volume_effect"], total["blended_rate_effect"] = total["volume_effect"], total["rate_effect"]
+        for k in ("volume_effect", "rate_effect", "volume_profit_impact", "rate_profit_impact"):
+            total[k] = sum(x[k] for x in deps)
+        # Mix: how much of the department volume effects comes from heads sitting in dearer or cheaper teams
+        # than the budget's blend. Zero when every department has the same budget cost per FTE.
+        total["mix_effect"] = total["volume_effect"] - total["blended_volume_effect"]
+        out["personnel"] = {"quantity": "FTE-months", "rate": "personnel cost per FTE-month", "total": total, "departments": deps,
+                            "lines": sorted(set(pers["line_item"]))}
+    else:
+        out["personnel_note"] = "Needs Headcount rows and a personnel cost line (salaries, payroll, personnel) in both budget and actual."
     return out
 
 
