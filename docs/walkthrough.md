@@ -206,6 +206,7 @@ When an input is invalid, the page dims the last good result and says above it t
 
 - Two 5 x 5 grids: WACC ± 1 percentage point against terminal growth ± 1 pp, and against the exit multiple ± 2 turns.
 - Bear/base/bull scenarios shift growth, margin, WACC, g and the multiple. NVTK gives $94.85 / $138.71 / $185.15, and the probability-weighted value is 0.25 x 94.85 + 0.5 x 138.71 + 0.25 x 185.15 = $139.35.
+- **The bear margin cut scales with the margin.** The default shifts are -4 / +3 points of growth, -3 / +2 points of margin, +1 / -0.5 points of WACC, -0.5 / +0.5 points of g and -3 / +2 turns of multiple. Below a 15% operating margin the margin shifts shrink in proportion (x margin / 15%), so the bear case is always a 20% cut. I changed this after running Costco in live mode: a fixed -3 points took its 3.8% margin to 0.8%, six times its whole five-year range (3.3% to 3.9%), and valued the shares at -$35. Scaled, the bear margin is 3.0%, just below its five-year low, and the value is $175. On other real companies the bear margin lands near or a little below each one's five-year low: Walmart 3.4% (low 3.3%), Apple 29.2% (low 29.8%), J&J 23.4% (low 24.9%). Shifts you type are used as entered, and the card says when the defaults were scaled.
 
 ---
 
@@ -390,6 +391,7 @@ None of these are errors. An interviewer may prefer the other choice, so know bo
 |---|---|---|---|
 | Mid-year, perpetuity TV | Discounted at N - 0.5 | At N | Matches the timing of the cash-flow stream the formula values |
 | Mid-year, exit TV | Discounted at N | At N - 0.5 | A sale happens at a point in time, the end of year N |
+| Scenario margin shifts | -3 / +2 points, scaled by margin / 15% below a 15% margin | Fixed points for every company, or relative (%) shifts | A fixed cut means very different things at 3% and 30% margins |
 | Working-capital default | Operating NWC / revenue (3-year average), floored at 0% | Each item in days; keep a negative ratio | Stable, observable, and does not bank cash from negative working capital forever |
 | Tax rate | 3-year effective, bounded to [10%, 30%] | Statutory marginal (about 21% federal plus state) | Reflects what the company actually pays; the WACC note shows the alternative |
 | Debt in WACC | Book value | Market value | Most debt does not trade; close to market when rates are stable |
@@ -413,6 +415,7 @@ Each fix has a regression test that fails on the old code.
 | DCF | With the mid-year convention, the perpetuity TV was discounted N years, not N - 0.5 | NVTK understated by 3.1% ($140.26 vs $144.63 with today's defaults) | Discount at N - 0.5 for the perpetuity method only; the Excel export follows |
 | DCF | The default exit multiple was labelled "current trading EV/EBITDA" but divided by last year's revenue x the projected final-year margin | For a loss-maker, a 10% margin it has never earned; the label did not match the number | Operating income + D&A from the latest filing |
 | DCF | The working-capital default came from the cash-flow statement's working-capital line, which in live mode is a residual carrying deferred taxes and one-off items | Apple's default was 22.8% of new revenue although its working capital is negative | Operating NWC / revenue from the balance sheet, 3-year average, floored at 0% (AAPL 0%, NVTK 11.7% → 11.5%) |
+| DCF scenarios | The default bear case cut every company's margin by 3 points | A thin-margin company's bear case went below zero (Costco: 3.8% to 0.8%, -$35 a share) | Margin shifts scale with the margin below 15%; Costco's bear case is now $175 |
 | AI grounding | On live data, the industry code in "SIC 3571: Electronic Computers" was checked as a figure | A false "Not in source" on every real company's report | SIC, NAICS and CIK codes are masked like dates |
 | DCF | Working-capital default for filers with fewer than three years of history | A negative index wrapped around and compared the last year with the first; a missing revenue year crashed | Starts at the second year and skips missing values |
 | AI analyst | A 3-year operating-margin change was printed in % | A 2.0 pp change read as a 2.0% change | Printed in pp |
@@ -456,3 +459,4 @@ Answer each out loud in under a minute.
 15. How do you choose a forecasting method? Why did run-rate do worst here?
 16. Tell me about a bug you found in your own financial code. *(The mid-year terminal value: what it was, how you proved it, the 3.1% impact.)*
 17. Why did the working-capital default change after you tried real data, and why floor it at zero?
+18. Your bear case cuts margin by 3 points. What does that mean for a retailer at 4%, and how did you fix it?

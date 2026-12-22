@@ -60,9 +60,10 @@ def dcf_defaults(ticker: str) -> dict:
     w_inputs, w_meta = wacc_defaults(ticker)
     w = compute_wacc(w_inputs)
     a, rationale = dcf.default_assumptions(fin, price, fin["shares_outstanding"], w["wacc"])
+    rationale["scenarios"] = dcf.scenario_rationale(a)
     return {"assumptions": asdict(a), "rationale": rationale, "wacc_inputs": asdict(w_inputs), "wacc": w,
             "wacc_notes": w_meta["notes"], "beta_estimate": w_meta["beta_estimate"],
-            "scenarios": [asdict(s) for s in dcf.DEFAULT_SCENARIOS],
+            "scenarios": [asdict(s) for s in dcf.default_scenarios(a)],
             "is_demo": fin["is_demo"], "source": fin["source"], "fiscal_years": fin["fiscal_years"]}
 
 
