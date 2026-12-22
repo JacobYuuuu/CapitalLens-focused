@@ -50,7 +50,7 @@ class MergerAssumptions:
     cash_yield: float = 0.04
     advisory_fee_pct: float = 0.01
     financing_fee_pct: float = 0.015
-    financing_fee_years: int = 5
+    financing_fee_years: float = 5
     synergies: float = 0.0                       # run-rate, pre-tax, $m
     synergy_phase: list[float] = field(default_factory=lambda: [0.5, 1.0, 1.0])
     integration_costs: list[float] = field(default_factory=lambda: [0.0, 0.0, 0.0])
@@ -122,6 +122,12 @@ def transaction(a: MergerAssumptions) -> dict:
     }
 
 
+def _straight_line(total: float, life: float, year: int) -> float:
+    """Charge for year `year` (0-based) of straight-line amortization over `life` years. A fractional life
+    charges the remaining fraction in its last year, so the charges add up to `total` exactly."""
+    return total / life * min(1.0, max(0.0, life - year))
+
+
 def run_merger(a: MergerAssumptions) -> dict:
     a.validate()
     tx = transaction(a)
@@ -133,8 +139,8 @@ def run_merger(a: MergerAssumptions) -> dict:
         syn = a.synergies * a.synergy_phase[y]
         interest = tx["new_debt"] * a.debt_rate
         forgone = tx["cash_used"] * a.cash_yield
-        fee_amort = tx["financing_fees"] / a.financing_fee_years if y < a.financing_fee_years else 0.0
-        amort = tx["ppa"]["annual_amortization"] if y < a.intangibles_life else 0.0
+        fee_amort = _straight_line(tx["financing_fees"], a.financing_fee_years, y)
+        amort = _straight_line(tx["ppa"]["intangibles"], a.intangibles_life, y)
         other = interest + forgone + fee_amort + amort
         adj = acq.net_income[y] + tgt.net_income[y] + (syn - other) * (1 - t)
         integ = a.integration_costs[y] * (1 - t)
